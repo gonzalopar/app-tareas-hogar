@@ -1,0 +1,43 @@
+import type { Datos } from './datos.ts'
+import { periodoDe } from './periodos.ts'
+
+/** Modo demostración, solo en desarrollo (npm run dev → ?demo). Datos ficticios, sin Supabase. */
+export const DEMO = import.meta.env.DEV && new URLSearchParams(location.search).has('demo')
+
+export function demoDatos(): Datos {
+  const ahora = new Date()
+  const hace = (d: number) => new Date(ahora.getTime() - d * 86400000).toISOString()
+  const tareas = [
+    { id: 1, nombre: 'Lavar la loza', periodicidad: 'diario' as const, puntos: 2, activa: true },
+    { id: 2, nombre: 'Sacar la basura', periodicidad: 'diario' as const, puntos: 1, activa: true },
+    { id: 3, nombre: 'Aspirar la casa', periodicidad: 'semanal' as const, puntos: 5, activa: true },
+    { id: 4, nombre: 'Limpiar baños', periodicidad: 'semanal' as const, puntos: 6, activa: true },
+    { id: 5, nombre: 'Cambiar sábanas', periodicidad: 'semanal' as const, puntos: 3, activa: true },
+    { id: 6, nombre: 'Limpiar refrigerador', periodicidad: 'mensual' as const, puntos: 8, activa: true },
+    { id: 7, nombre: 'Regar plantas', periodicidad: 'semanal' as const, puntos: 2, activa: true },
+  ]
+  const sel = (id: number, p: number, t: number) => ({ id, perfil_id: p, tarea_id: t, desde: hace(20), hasta: null })
+  const comp = (id: number, p: number, t: number, dias: number) => {
+    const tarea = tareas.find(x => x.id === t)!
+    const en = new Date(ahora.getTime() - dias * 86400000)
+    return { id, perfil_id: p, tarea_id: t, puntos: tarea.puntos, periodo: periodoDe(tarea.periodicidad, en).clave, completada_en: en.toISOString() }
+  }
+  const completadas = []
+  let n = 1
+  for (let d = 0; d < 20; d++) {
+    if (d !== 3 && d !== 9) completadas.push(comp(n++, 1, 1, d))
+    if (d !== 5) completadas.push(comp(n++, 2, 2, d))
+  }
+  for (let w = 0; w < 3; w++) {
+    completadas.push(comp(n++, 1, 3, w * 7 + 1))
+    if (w !== 1) completadas.push(comp(n++, 2, 4, w * 7 + 2))
+    completadas.push(comp(n++, 2, 5, w * 7 + 3))
+  }
+  completadas.push(comp(n++, 1, 6, 12))
+  return {
+    perfiles: [{ id: 1, nombre: 'Gonzalo' }, { id: 2, nombre: 'Pacita' }],
+    tareas,
+    selecciones: [sel(1, 1, 1), sel(2, 2, 2), sel(3, 1, 3), sel(4, 2, 4), sel(5, 2, 5), sel(6, 1, 6)],
+    completadas,
+  }
+}

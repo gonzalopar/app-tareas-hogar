@@ -1,16 +1,39 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import { configurado, supabase } from './lib/supabase.ts'
 import { avisarCambio, useDatos, type Datos, type Perfil } from './lib/datos.ts'
+import { DEMO } from './lib/demo.ts'
 import { leerExcel, type ResultadoExcel } from './lib/excel.ts'
 import { PERIODICIDADES, periodoDe, type Periodicidad } from './lib/periodos.ts'
-import { completadaEnPeriodoActual, movimientos, semanasCerradas, totalesSemana, type Tarea } from './lib/puntaje.ts'
+import { completadaEnPeriodoActual, movimientos, semanasCerradas, totalesSemana, type Movimiento, type Tarea } from './lib/puntaje.ts'
 import { ZONA, semanaDe, type Semana } from './lib/semana.ts'
+import { Icono } from './Icono.tsx'
 import './App.css'
 
-const fmt = new Intl.DateTimeFormat('es-CL', { timeZone: ZONA, weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
-const fmtDia = new Intl.DateTimeFormat('es-CL', { timeZone: ZONA, day: 'numeric', month: 'short' })
+const fmtHora = new Intl.DateTimeFormat('es-CL', { timeZone: ZONA, hour: '2-digit', minute: '2-digit' })
+const fmtDiaHora = new Intl.DateTimeFormat('es-CL', { timeZone: ZONA, weekday: 'short', hour: '2-digit', minute: '2-digit' })
+const fmtFecha = new Intl.DateTimeFormat('es-CL', { timeZone: ZONA, day: 'numeric', month: 'short' })
+const fmtCorta = new Intl.DateTimeFormat('es-CL', { timeZone: ZONA, weekday: 'short', day: 'numeric', month: 'short' })
+
 const etiquetaPer: Record<Periodicidad, string> = { diario: 'Diaria', semanal: 'Semanal', mensual: 'Mensual' }
+const tituloGrupo: Record<Periodicidad, string> = { diario: 'Hoy', semanal: 'Esta semana', mensual: 'Este mes' }
+
+/** "2 d 5 h", "5 h 12 min", "12 min". */
+function restante(ms: number) {
+  const min = Math.max(0, Math.floor(ms / 60000))
+  const d = Math.floor(min / 1440), h = Math.floor((min % 1440) / 60), m = min % 60
+  if (d > 0) return `${d} d ${h} h`
+  if (h > 0) return `${h} h ${m} min`
+  return `${m} min`
+}
+
+/** Texto de vencimiento de un período. */
+function vence(p: Periodicidad, fin: Date) {
+  const ultimo = new Date(fin.getTime() - 60_000)
+  if (p === 'diario') return `hasta las ${fmtHora.format(ultimo)}`
+  if (p === 'semanal') return `hasta el ${fmtDiaHora.format(fin)}`
+  return `hasta el ${fmtFecha.format(ultimo)}`
+}
 
 /** Reloj que avanza cada 30 s para refrescar cierres y vencimientos sin recargar. */
 function useAhora() {
@@ -19,51 +42,80 @@ function useAhora() {
   return ahora
 }
 
+function Avatar({ perfil, grande }: { perfil: Perfil; grande?: boolean }) {
+  return <span className={`avatar p${perfil.id}${grande ? ' grande' : ''}`}>{perfil.nombre.trim().charAt(0).toUpperCase()}</span>
+}
+
 export default function App() {
   const [sesion, setSesion] = useState<Session | null>(null)
-  const [listo, setListo] = useState(false)
+  const [listo, setListo] = useState(DEMO || !configurado)
 
   useEffect(() => {
-    if (!configurado) { setListo(true); return }
+    if (DEMO || !configurado) return
     void supabase.auth.getSession().then(({ data }) => { setSesion(data.session); setListo(true) })
     const { data } = supabase.auth.onAuthStateChange((_e, s) => setSesion(s))
     return () => data.subscription.unsubscribe()
   }, [])
 
-  if (!configurado) return <main className="centro"><p>Falta configurar VITE_SUPABASE_URL y VITE_SUPABASE_PUBLISHABLE_KEY.</p></main>
-  if (!listo) return <main className="centro"><p>Cargando…</p></main>
-  if (!sesion) return <Ingreso />
+  if (!configurado && !DEMO) return <Centro><p>Falta configurar VITE_SUPABASE_URL y VITE_SUPABASE_PUBLISHABLE_KEY.</p></Centro>
+  if (!listo) return <Cargando />
+  if (!sesion && !DEMO) return <Ingreso />
   return <Hogar />
+}
+
+function Centro({ children }: { children: ReactNode }) {
+  return <main className="centro">{children}</main>
+}
+function Cargando() {
+  return <Centro><div className="spinner" aria-label="Cargando" /></Centro>
+}
+
+function Marca() {
+  return (
+    <div className="marca">
+      <img src="icon-192.png" alt="" />
+      <h1>Tareas del hogar</h1>
+    </div>
+  )
 }
 
 function Ingreso() {
   const [email, setEmail] = useState('')
   const [clave, setClave] = useState('')
   const [error, setError] = useState<string | null>(null)
+  const [enviando, setEnviando] = useState(false)
   const entrar = async (e: FormEvent) => {
     e.preventDefault()
+    setEnviando(true)
     const { error } = await supabase.auth.signInWithPassword({ email, password: clave })
-    setError(error ? 'No se pudo ingresar: ' + error.message : null)
+    setEnviando(false)
+    setError(error ? 'Correo o contraseña incorrectos.' : null)
   }
   return (
-    <main className="centro">
-      <h1>Tareas del hogar</h1>
-      <form onSubmit={entrar} className="tarjeta">
-        <label>Correo de la cuenta del hogar<input type="email" value={email} onChange={e => setEmail(e.target.value)} required autoComplete="username" /></label>
-        <label>Contraseña<input type="password" value={clave} onChange={e => setClave(e.target.value)} required autoComplete="current-password" /></label>
-        <button type="submit">Ingresar</button>
+    <Centro>
+      <Marca />
+      <form onSubmit={entrar} className="formulario">
+        <Campo etiqueta="Correo"><input type="email" value={email} onChange={e => setEmail(e.target.value)} required autoComplete="username" /></Campo>
+        <Campo etiqueta="Contraseña"><input type="password" value={clave} onChange={e => setClave(e.target.value)} required autoComplete="current-password" /></Campo>
         {error && <p className="error">{error}</p>}
+        <button type="submit" className="boton lleno ancho" disabled={enviando}>{enviando ? 'Ingresando…' : 'Ingresar'}</button>
       </form>
-    </main>
+    </Centro>
   )
 }
 
-type Pestana = 'mias' | 'lista' | 'semana'
+function Campo({ etiqueta, children }: { etiqueta: string; children: ReactNode }) {
+  return <label className="campo"><span>{etiqueta}</span>{children}</label>
+}
+
+type Pestana = 'mias' | 'lista' | 'puntajes'
+type Hoja = { tipo: 'editar'; tarea: Tarea | null } | { tipo: 'excel' } | { tipo: 'perfil' } | null
 
 function Hogar() {
   const { datos, error, cargando, recargar } = useDatos(true)
   const [perfilId, setPerfilId] = useState<number | null>(() => Number(localStorage.getItem('perfil')) || null)
   const [pestana, setPestana] = useState<Pestana>('mias')
+  const [hoja, setHoja] = useState<Hoja>(null)
   const ahora = useAhora()
 
   const elegir = (id: number | null) => {
@@ -71,28 +123,57 @@ function Hogar() {
     if (id) localStorage.setItem('perfil', String(id)); else localStorage.removeItem('perfil')
   }
 
-  if (cargando) return <main className="centro"><p>Cargando…</p></main>
-  if (error) return <main className="centro"><p className="error">{error}</p><button onClick={() => void recargar()}>Reintentar</button></main>
+  if (cargando) return <Cargando />
+  if (error) return <Centro><p className="error">{error}</p><button className="boton lleno" onClick={() => void recargar()}>Reintentar</button></Centro>
   if (datos.perfiles.length < 2) return <CrearPerfiles />
   const perfil = datos.perfiles.find(p => p.id === perfilId)
   if (!perfil) return <ElegirPerfil perfiles={datos.perfiles} elegir={elegir} />
 
+  const titulos: Record<Pestana, string> = { mias: 'Mis tareas', lista: 'Todas las tareas', puntajes: 'Puntajes' }
+
   return (
     <div className="app">
-      <header>
-        <strong>{perfil.nombre}</strong>
-        <button className="sutil" onClick={() => elegir(null)}>Cambiar perfil</button>
+      <header className="barra">
+        <h1>{titulos[pestana]}</h1>
+        {pestana === 'lista' && (
+          <button className="icono-boton" aria-label="Cargar Excel" onClick={() => setHoja({ tipo: 'excel' })}><Icono n="subir" /></button>
+        )}
+        <button className="icono-boton" aria-label="Perfil" onClick={() => setHoja({ tipo: 'perfil' })}><Avatar perfil={perfil} /></button>
       </header>
-      <main>
-        {pestana === 'mias' && <MisTareas datos={datos} perfil={perfil} ahora={ahora} />}
-        {pestana === 'lista' && <Lista datos={datos} perfil={perfil} />}
-        {pestana === 'semana' && <Puntajes datos={datos} ahora={ahora} />}
+
+      <main className="contenido">
+        {pestana === 'mias' && <MisTareas datos={datos} perfil={perfil} ahora={ahora} irALista={() => setPestana('lista')} />}
+        {pestana === 'lista' && <Lista datos={datos} perfil={perfil} editar={t => setHoja({ tipo: 'editar', tarea: t })} />}
+        {pestana === 'puntajes' && <Puntajes datos={datos} ahora={ahora} />}
       </main>
-      <nav>
-        <button className={pestana === 'mias' ? 'activa' : ''} onClick={() => setPestana('mias')}>Mis tareas</button>
-        <button className={pestana === 'lista' ? 'activa' : ''} onClick={() => setPestana('lista')}>Lista</button>
-        <button className={pestana === 'semana' ? 'activa' : ''} onClick={() => setPestana('semana')}>Puntajes</button>
+
+      {pestana === 'lista' && (
+        <button className="fab" onClick={() => setHoja({ tipo: 'editar', tarea: null })}><Icono n="mas" /> Nueva</button>
+      )}
+
+      <nav className="navegacion">
+        {([['mias', 'tareas', 'Mis tareas'], ['lista', 'lista', 'Tareas'], ['puntajes', 'trofeo', 'Puntajes']] as const).map(([id, ic, txt]) => (
+          <button key={id} className={pestana === id ? 'activa' : ''} onClick={() => setPestana(id)}>
+            <span className="pildora"><Icono n={ic} /></span>
+            <span>{txt}</span>
+          </button>
+        ))}
       </nav>
+
+      {hoja?.tipo === 'editar' && <EditarTarea tarea={hoja.tarea} datos={datos} cerrar={() => setHoja(null)} />}
+      {hoja?.tipo === 'excel' && <ImportarExcel cerrar={() => setHoja(null)} />}
+      {hoja?.tipo === 'perfil' && (
+        <HojaInferior titulo="Perfil" cerrar={() => setHoja(null)}>
+          <div className="lista-opciones">
+            {datos.perfiles.map(p => (
+              <button key={p.id} className={`opcion${p.id === perfil.id ? ' marcada' : ''}`} onClick={() => { elegir(p.id); setHoja(null) }}>
+                <Avatar perfil={p} /> <span>{p.nombre}</span> {p.id === perfil.id && <Icono n="check" />}
+              </button>
+            ))}
+            <button className="opcion" onClick={() => void supabase.auth.signOut()}><Icono n="salir" /> <span>Cerrar sesión</span></button>
+          </div>
+        </HojaInferior>
+      )}
     </div>
   )
 }
@@ -108,88 +189,121 @@ function CrearPerfiles() {
     avisarCambio()
   }
   return (
-    <main className="centro">
-      <h1>Perfiles</h1>
-      <form onSubmit={guardar} className="tarjeta">
-        <label>Nombre perfil 1<input value={a} onChange={e => setA(e.target.value)} required /></label>
-        <label>Nombre perfil 2<input value={b} onChange={e => setB(e.target.value)} required /></label>
-        <button type="submit">Guardar</button>
+    <Centro>
+      <Marca />
+      <p className="secundario">¿Quiénes comparten las tareas?</p>
+      <form onSubmit={guardar} className="formulario">
+        <Campo etiqueta="Perfil 1"><input value={a} onChange={e => setA(e.target.value)} required /></Campo>
+        <Campo etiqueta="Perfil 2"><input value={b} onChange={e => setB(e.target.value)} required /></Campo>
         {error && <p className="error">{error}</p>}
+        <button type="submit" className="boton lleno ancho">Guardar</button>
       </form>
-    </main>
+    </Centro>
   )
 }
 
 function ElegirPerfil({ perfiles, elegir }: { perfiles: Perfil[]; elegir: (id: number) => void }) {
   return (
-    <main className="centro">
-      <h1>¿Quién eres?</h1>
-      {perfiles.map(p => <button key={p.id} className="grande" onClick={() => elegir(p.id)}>{p.nombre}</button>)}
-      <button className="sutil" onClick={() => void supabase.auth.signOut()}>Cerrar sesión</button>
-    </main>
+    <Centro>
+      <Marca />
+      <p className="secundario">¿Quién usa este teléfono?</p>
+      <div className="elegir-perfil">
+        {perfiles.map(p => (
+          <button key={p.id} onClick={() => elegir(p.id)}><Avatar perfil={p} grande /><span>{p.nombre}</span></button>
+        ))}
+      </div>
+    </Centro>
   )
 }
 
 /* ---------- Mis tareas ---------- */
 
-function MisTareas({ datos, perfil, ahora }: { datos: Datos; perfil: Perfil; ahora: Date }) {
+function MisTareas({ datos, perfil, ahora, irALista }: { datos: Datos; perfil: Perfil; ahora: Date; irALista: () => void }) {
   const [error, setError] = useState<string | null>(null)
+  const semana = semanaDe(ahora)
+  const tot = totalesSemana(movimientos(datos.tareas, datos.selecciones, datos.completadas, ahora), semana)
+  const otro = datos.perfiles.find(p => p.id !== perfil.id)!
   const mias = datos.selecciones
     .filter(s => s.perfil_id === perfil.id && s.hasta === null)
     .map(s => datos.tareas.find(t => t.id === s.tarea_id))
     .filter((t): t is Tarea => Boolean(t))
-    .sort((a, b) => PERIODICIDADES.indexOf(a.periodicidad) - PERIODICIDADES.indexOf(b.periodicidad) || a.nombre.localeCompare(b.nombre))
 
-  const completar = async (t: Tarea) => {
-    const { error } = await supabase.from('completadas').insert({
-      tarea_id: t.id, perfil_id: perfil.id, puntos: t.puntos, periodo: periodoDe(t.periodicidad, new Date()).clave,
-    })
+  const alternar = async (t: Tarea, hecha: boolean) => {
+    const periodo = periodoDe(t.periodicidad, new Date()).clave
+    const { error } = hecha
+      ? await supabase.from('completadas').delete().match({ tarea_id: t.id, perfil_id: perfil.id, periodo })
+      : await supabase.from('completadas').insert({ tarea_id: t.id, perfil_id: perfil.id, puntos: t.puntos, periodo })
     setError(error ? (error.code === '23505' ? 'Ya estaba completada en este período.' : error.message) : null)
     avisarCambio()
   }
-  const deshacer = async (t: Tarea) => {
-    const { error } = await supabase.from('completadas').delete()
-      .match({ tarea_id: t.id, perfil_id: perfil.id, periodo: periodoDe(t.periodicidad, new Date()).clave })
-    setError(error?.message ?? null)
-    avisarCambio()
-  }
 
-  const tot = totalesSemana(movimientos(datos.tareas, datos.selecciones, datos.completadas, ahora), semanaDe(ahora)).get(perfil.id) ?? 0
+  const pendientes = mias.filter(t => !completadaEnPeriodoActual(t, perfil.id, datos.completadas, ahora)).length
 
   return (
-    <section>
-      <p className="resumen">Esta semana: <strong>{tot} pts</strong> · cierra {fmt.format(semanaDe(ahora).fin)}</p>
-      {mias.length === 0 && <p>No has tomado tareas. Tómalas en la pestaña Lista.</p>}
-      <ul className="tareas">
-        {mias.map(t => {
-          const hecha = completadaEnPeriodoActual(t, perfil.id, datos.completadas, ahora)
-          const per = periodoDe(t.periodicidad, ahora)
-          return (
-            <li key={t.id} className={hecha ? 'hecha' : ''}>
-              <div>
-                <div className="nombre">{t.nombre}</div>
-                <div className="meta">{etiquetaPer[t.periodicidad]} · {t.puntos} pts · vence {fmt.format(new Date(per.fin.getTime() - 60_000))}</div>
-              </div>
-              {hecha
-                ? <button className="sutil" onClick={() => void deshacer(t)}>Deshacer</button>
-                : <button onClick={() => void completar(t)}>Completa</button>}
-            </li>
-          )
-        })}
-      </ul>
-      {mias.length > 0 && <p className="nota">Una tarea no completada antes de su vencimiento resta sus puntos.</p>}
-      {error && <p className="error">{error}</p>}
-    </section>
+    <>
+      <section className="hero">
+        <div className="hero-fila">
+          <div>
+            <div className="hero-etiqueta">Tus puntos esta semana</div>
+            <div className="hero-numero">{tot.get(perfil.id) ?? 0}</div>
+          </div>
+          <div className="hero-rival">
+            <Avatar perfil={otro} />
+            <div><div className="hero-etiqueta">{otro.nombre}</div><strong>{tot.get(otro.id) ?? 0}</strong></div>
+          </div>
+        </div>
+        <div className="hero-pie"><Icono n="reloj" /> Cierre en {restante(semana.fin.getTime() - ahora.getTime())} · {fmtDiaHora.format(semana.fin)}</div>
+      </section>
+
+      {mias.length === 0 ? (
+        <div className="vacio">
+          <Icono n="lista" />
+          <p>Aún no tienes tareas.</p>
+          <button className="boton tonal" onClick={irALista}>Elegir tareas</button>
+        </div>
+      ) : (
+        <>
+          <p className="resumen-pend">{pendientes === 0 ? '¡Todo al día!' : `${pendientes} pendiente${pendientes === 1 ? '' : 's'}`}</p>
+          {PERIODICIDADES.map(per => {
+            const ts = mias.filter(t => t.periodicidad === per).sort((a, b) => a.nombre.localeCompare(b.nombre))
+            if (ts.length === 0) return null
+            const p = periodoDe(per, ahora)
+            return (
+              <section key={per} className="grupo">
+                <h2>{tituloGrupo[per]} <span>{vence(per, p.fin)}</span></h2>
+                <div className="tarjetas">
+                  {ts.map(t => {
+                    const hecha = completadaEnPeriodoActual(t, perfil.id, datos.completadas, ahora)
+                    return (
+                      <button key={t.id} className={`tarea${hecha ? ' hecha' : ''}`} onClick={() => void alternar(t, hecha)}>
+                        <span className="check"><Icono n="check" /></span>
+                        <span className="tarea-texto">
+                          <span className="tarea-nombre">{t.nombre}</span>
+                          <span className="tarea-meta">{hecha ? 'Completada · toca para deshacer' : 'Toca para completar'}</span>
+                        </span>
+                        <span className="chip-puntos">+{t.puntos}</span>
+                      </button>
+                    )
+                  })}
+                </div>
+              </section>
+            )
+          })}
+          <p className="nota">Si una tarea no se completa a tiempo, resta sus puntos.</p>
+        </>
+      )}
+      {error && <p className="error flotante">{error}</p>}
+    </>
   )
 }
 
 /* ---------- Lista de tareas ---------- */
 
-function Lista({ datos, perfil }: { datos: Datos; perfil: Perfil }) {
-  const [editando, setEditando] = useState<Tarea | 'nueva' | null>(null)
-  const [importar, setImportar] = useState(false)
+type Filtro = 'todas' | 'libres' | 'mias'
+
+function Lista({ datos, perfil, editar }: { datos: Datos; perfil: Perfil; editar: (t: Tarea) => void }) {
+  const [filtro, setFiltro] = useState<Filtro>('todas')
   const [error, setError] = useState<string | null>(null)
-  const nombrePerfil = (id: number) => datos.perfiles.find(p => p.id === id)?.nombre ?? '?'
   const vigente = (tareaId: number) => datos.selecciones.find(s => s.tarea_id === tareaId && s.hasta === null)
 
   const tomar = async (t: Tarea) => {
@@ -204,48 +318,65 @@ function Lista({ datos, perfil }: { datos: Datos; perfil: Perfil }) {
   }
 
   const activas = datos.tareas.filter(t => t.activa)
-  const puntosTomados = (pid: number) => activas.filter(t => vigente(t.id)?.perfil_id === pid)
+  const visibles = activas.filter(t => {
+    const s = vigente(t.id)
+    return filtro === 'todas' || (filtro === 'libres' ? !s : s?.perfil_id === perfil.id)
+  })
+
   return (
-    <section>
-      <div className="acciones">
-        <button onClick={() => setEditando('nueva')}>Nueva tarea</button>
-        <button onClick={() => setImportar(true)}>Cargar Excel</button>
-      </div>
-      <p className="resumen">
+    <>
+      <div className="carga">
         {datos.perfiles.map(p => {
-          const ts = puntosTomados(p.id)
-          return <span key={p.id}>{p.nombre}: {ts.length} tareas · {cargaSemanal(ts)} pts/semana aprox.</span>
+          const ts = activas.filter(t => vigente(t.id)?.perfil_id === p.id)
+          return (
+            <div key={p.id} className="carga-item">
+              <Avatar perfil={p} />
+              <div><strong>{cargaSemanal(ts)}</strong> pts/sem<div className="tarea-meta">{ts.length} tareas</div></div>
+            </div>
+          )
         })}
-      </p>
+      </div>
+
+      <div className="chips">
+        {([['todas', 'Todas'], ['libres', 'Libres'], ['mias', 'Mías']] as const).map(([id, txt]) => (
+          <button key={id} className={`chip${filtro === id ? ' sel' : ''}`} onClick={() => setFiltro(id)}>
+            {filtro === id && <Icono n="check" />}{txt}
+          </button>
+        ))}
+      </div>
+
+      {activas.length === 0 && (
+        <div className="vacio"><Icono n="subir" /><p>No hay tareas. Carga tu Excel con el botón de arriba o crea una con “Nueva”.</p></div>
+      )}
+
       {PERIODICIDADES.map(per => {
-        const ts = activas.filter(t => t.periodicidad === per)
+        const ts = visibles.filter(t => t.periodicidad === per).sort((a, b) => a.nombre.localeCompare(b.nombre))
         if (ts.length === 0) return null
         return (
-          <div key={per}>
+          <section key={per} className="grupo">
             <h2>{etiquetaPer[per]}</h2>
-            <ul className="tareas">
+            <div className="tarjetas">
               {ts.map(t => {
                 const s = vigente(t.id)
+                const dueno = s && datos.perfiles.find(p => p.id === s.perfil_id)
                 return (
-                  <li key={t.id}>
-                    <div onClick={() => setEditando(t)} className="clic">
-                      <div className="nombre">{t.nombre}</div>
-                      <div className="meta">{t.puntos} pts{s ? ` · ${nombrePerfil(s.perfil_id)}` : ' · libre'}</div>
-                    </div>
-                    {!s && <button onClick={() => void tomar(t)}>Tomar</button>}
-                    {s && s.perfil_id === perfil.id && <button className="sutil" onClick={() => void soltar(s.id)}>Soltar</button>}
-                  </li>
+                  <div key={t.id} className="tarea">
+                    <button className="tarea-texto" onClick={() => editar(t)}>
+                      <span className="tarea-nombre">{t.nombre}</span>
+                      <span className="tarea-meta">{t.puntos} {t.puntos === 1 ? 'pt' : 'pts'} · {dueno ? dueno.nombre : 'Libre'}</span>
+                    </button>
+                    {!s && <button className="boton tonal chico" onClick={() => void tomar(t)}>Tomar</button>}
+                    {s && dueno && s.perfil_id === perfil.id && <button className="boton contorno chico" onClick={() => void soltar(s.id)}>Soltar</button>}
+                    {s && dueno && s.perfil_id !== perfil.id && <Avatar perfil={dueno} />}
+                  </div>
                 )
               })}
-            </ul>
-          </div>
+            </div>
+          </section>
         )
       })}
-      {activas.length === 0 && <p>No hay tareas. Carga tu Excel o crea una.</p>}
-      {error && <p className="error">{error}</p>}
-      {editando && <EditarTarea tarea={editando === 'nueva' ? null : editando} datos={datos} cerrar={() => setEditando(null)} />}
-      {importar && <ImportarExcel cerrar={() => setImportar(false)} />}
-    </section>
+      {error && <p className="error flotante">{error}</p>}
+    </>
   )
 }
 
@@ -253,6 +384,18 @@ function Lista({ datos, perfil }: { datos: Datos; perfil: Perfil }) {
 function cargaSemanal(ts: Tarea[]) {
   const f: Record<Periodicidad, number> = { diario: 7, semanal: 1, mensual: 7 / 30.44 }
   return Math.round(ts.reduce((s, t) => s + t.puntos * f[t.periodicidad], 0))
+}
+
+function HojaInferior({ titulo, cerrar, children }: { titulo: string; cerrar: () => void; children: ReactNode }) {
+  return (
+    <div className="velo" onClick={cerrar}>
+      <div className="hoja" onClick={e => e.stopPropagation()} role="dialog" aria-label={titulo}>
+        <div className="asa" />
+        <h2 className="hoja-titulo">{titulo}</h2>
+        {children}
+      </div>
+    </div>
+  )
 }
 
 function EditarTarea({ tarea, datos, cerrar }: { tarea: Tarea | null; datos: Datos; cerrar: () => void }) {
@@ -282,24 +425,23 @@ function EditarTarea({ tarea, datos, cerrar }: { tarea: Tarea | null; datos: Dat
   }
 
   return (
-    <div className="modal" onClick={cerrar}>
-      <form className="tarjeta" onSubmit={guardar} onClick={e => e.stopPropagation()}>
-        <h2>{tarea ? 'Editar tarea' : 'Nueva tarea'}</h2>
-        <label>Tarea<input value={nombre} onChange={e => setNombre(e.target.value)} required /></label>
-        <label>Periodicidad
-          <select value={periodicidad} onChange={e => setPeriodicidad(e.target.value as Periodicidad)}>
-            {PERIODICIDADES.map(p => <option key={p} value={p}>{etiquetaPer[p]}</option>)}
-          </select>
-        </label>
-        <label>Puntos<input type="number" min={1} step={1} inputMode="numeric" value={puntos} onChange={e => setPuntos(e.target.value)} required /></label>
-        <div className="acciones">
-          <button type="submit">Guardar</button>
-          <button type="button" className="sutil" onClick={cerrar}>Cancelar</button>
-          {tarea && <button type="button" className="peligro" onClick={() => void eliminar()}>Eliminar</button>}
+    <HojaInferior titulo={tarea ? 'Editar tarea' : 'Nueva tarea'} cerrar={cerrar}>
+      <form className="formulario" onSubmit={guardar}>
+        <Campo etiqueta="Tarea"><input value={nombre} onChange={e => setNombre(e.target.value)} required /></Campo>
+        <div className="campo">
+          <span>Periodicidad</span>
+          <div className="segmentado">
+            {PERIODICIDADES.map(p => (
+              <button type="button" key={p} className={periodicidad === p ? 'sel' : ''} onClick={() => setPeriodicidad(p)}>{etiquetaPer[p]}</button>
+            ))}
+          </div>
         </div>
+        <Campo etiqueta="Puntos"><input type="number" min={1} step={1} inputMode="numeric" value={puntos} onChange={e => setPuntos(e.target.value)} required /></Campo>
         {error && <p className="error">{error}</p>}
+        <button type="submit" className="boton lleno ancho">Guardar</button>
+        {tarea && <button type="button" className="boton texto peligro ancho" onClick={() => void eliminar()}>Eliminar tarea</button>}
       </form>
-    </div>
+    </HojaInferior>
   )
 }
 
@@ -324,22 +466,17 @@ function ImportarExcel({ cerrar }: { cerrar: () => void }) {
   }
 
   return (
-    <div className="modal" onClick={cerrar}>
-      <div className="tarjeta" onClick={e => e.stopPropagation()}>
-        <h2>Cargar Excel</h2>
-        <p className="nota">Primera fila con columnas <b>Tarea</b>, <b>Periodicidad</b> (diario, semanal o mensual) y <b>Puntos</b>. Las tareas con el mismo nombre se actualizan; las nuevas se agregan; no se borra nada.</p>
+    <HojaInferior titulo="Cargar Excel" cerrar={cerrar}>
+      <p className="secundario">Columnas <b>Tarea</b>, <b>Periodicidad</b> (diario, semanal o mensual) y <b>Puntos</b>. Las tareas con el mismo nombre se actualizan y las nuevas se agregan. No se borra nada.</p>
+      <label className="boton tonal ancho archivo">
+        <Icono n="subir" /> Elegir archivo .xlsx
         <input type="file" accept=".xlsx" onChange={e => void leer(e.target.files?.[0])} />
-        {res && <>
-          <p>{res.filas.length} tareas válidas.</p>
-          {res.errores.length > 0 && <ul className="error">{res.errores.map(e => <li key={e}>{e}</li>)}</ul>}
-        </>}
-        <div className="acciones">
-          <button disabled={!res || res.filas.length === 0} onClick={() => void aplicar()}>Importar</button>
-          <button className="sutil" onClick={cerrar}>Cancelar</button>
-        </div>
-        {estado && <p className="error">{estado}</p>}
-      </div>
-    </div>
+      </label>
+      {res && <p><strong>{res.filas.length}</strong> tareas listas para importar.</p>}
+      {res && res.errores.length > 0 && <ul className="error">{res.errores.map(e => <li key={e}>{e}</li>)}</ul>}
+      {estado && <p className="error">{estado}</p>}
+      <button className="boton lleno ancho" disabled={!res || res.filas.length === 0} onClick={() => void aplicar()}>Importar</button>
+    </HojaInferior>
   )
 }
 
@@ -350,52 +487,90 @@ function Puntajes({ datos, ahora }: { datos: Datos; ahora: Date }) {
   const actual = semanaDe(ahora)
   const cerradas = semanasCerradas(movs, ahora)
   const [abierta, setAbierta] = useState<string | null>(null)
-
-  const fila = (s: Semana, titulo: string, parcial: boolean) => {
-    const tot = totalesSemana(movs, s)
-    const vals = datos.perfiles.map(p => tot.get(p.id) ?? 0)
-    const max = Math.max(...vals)
-    const clave = s.inicio.toISOString()
-    const detalle = movs.filter(m => m.instante >= s.inicio && m.instante < s.fin)
-      .sort((a, b) => a.instante.getTime() - b.instante.getTime())
-    return (
-      <li key={clave} className="semana">
-        <div className="clic" onClick={() => setAbierta(abierta === clave ? null : clave)}>
-          <div className="nombre">{titulo}</div>
-          <div className="marcador">
-            {datos.perfiles.map((p, i) => (
-              <span key={p.id} className={!parcial && vals[i] === max && vals.filter(v => v === max).length === 1 ? 'gana' : ''}>
-                {p.nombre}: <strong>{vals[i]}</strong>
-              </span>
-            ))}
-          </div>
-        </div>
-        {abierta === clave && (
-          <ul className="detalle">
-            {detalle.length === 0 && <li>Sin movimientos.</li>}
-            {detalle.map((m, i) => (
-              <li key={i} className={m.puntos < 0 ? 'neg' : ''}>
-                {datos.perfiles.find(p => p.id === m.perfil_id)?.nombre} · {datos.tareas.find(t => t.id === m.tarea_id)?.nombre}
-                {' · '}{m.tipo === 'completada' ? fmt.format(m.instante) : 'no cumplida'} · {m.puntos > 0 ? '+' : ''}{m.puntos}
-              </li>
-            ))}
-          </ul>
-        )}
-      </li>
-    )
+  const tot = totalesSemana(movs, actual)
+  const victorias = new Map<number, number>()
+  for (const s of cerradas) {
+    const g = ganador(datos.perfiles, totalesSemana(movs, s))
+    if (g) victorias.set(g.id, (victorias.get(g.id) ?? 0) + 1)
   }
 
   return (
-    <section>
-      <ul className="semanas">
-        {fila(actual, `Semana en curso (cierra ${fmt.format(actual.fin)})`, true)}
-      </ul>
-      <h2>Semanas cerradas</h2>
-      {cerradas.length === 0 && <p>Aún no hay semanas cerradas.</p>}
-      <ul className="semanas">
-        {cerradas.map(s => fila(s, `${fmtDia.format(s.inicio)} – ${fmtDia.format(new Date(s.fin.getTime() - 1))}`, false))}
-      </ul>
-      <p className="nota">Las tareas no cumplidas restan sus puntos en la semana en que vence su período.</p>
-    </section>
+    <>
+      <section className="marcador-grande">
+        <div className="hero-etiqueta">Semana en curso · cierre en {restante(actual.fin.getTime() - ahora.getTime())}</div>
+        <div className="versus">
+          {datos.perfiles.map((p, i) => (
+            <div key={p.id} className="versus-lado">
+              <Avatar perfil={p} grande />
+              <div className="versus-nombre">{p.nombre}</div>
+              <div className="versus-puntos">{tot.get(p.id) ?? 0}</div>
+              <div className="tarea-meta">{victorias.get(p.id) ?? 0} semanas ganadas</div>
+              {i === 0 && <span className="vs">vs</span>}
+            </div>
+          ))}
+        </div>
+        <Barra perfiles={datos.perfiles} tot={tot} />
+      </section>
+
+      <section className="grupo">
+        <h2>Semanas cerradas</h2>
+        {cerradas.length === 0 && <p className="secundario">Aún no hay semanas cerradas. La primera cierra el {fmtDiaHora.format(actual.fin)}.</p>}
+        <div className="tarjetas">
+          {cerradas.map(s => (
+            <SemanaCerrada key={s.inicio.toISOString()} s={s} movs={movs} datos={datos}
+              abierta={abierta === s.inicio.toISOString()}
+              alternar={() => setAbierta(abierta === s.inicio.toISOString() ? null : s.inicio.toISOString())} />
+          ))}
+        </div>
+      </section>
+    </>
+  )
+}
+
+function ganador(perfiles: Perfil[], tot: Map<number, number>) {
+  const [a, b] = perfiles.map(p => ({ p, v: tot.get(p.id) ?? 0 }))
+  if (!a || !b || a.v === b.v) return null
+  return a.v > b.v ? a.p : b.p
+}
+
+function Barra({ perfiles, tot }: { perfiles: Perfil[]; tot: Map<number, number> }) {
+  const vals = perfiles.map(p => Math.max(0, tot.get(p.id) ?? 0))
+  const suma = vals.reduce((a, b) => a + b, 0)
+  const pct = suma === 0 ? 50 : (vals[0] / suma) * 100
+  return <div className="barra-reparto"><span className="p1" style={{ width: `${pct}%` }} /><span className="p2" /></div>
+}
+
+function SemanaCerrada({ s, movs, datos, abierta, alternar }: { s: Semana; movs: Movimiento[]; datos: Datos; abierta: boolean; alternar: () => void }) {
+  const tot = totalesSemana(movs, s)
+  const g = ganador(datos.perfiles, tot)
+  const detalle = movs.filter(m => m.instante >= s.inicio && m.instante < s.fin).sort((a, b) => a.instante.getTime() - b.instante.getTime())
+  return (
+    <div className="semana">
+      <button className="semana-cabeza" onClick={alternar}>
+        <span className="tarea-texto">
+          <span className="tarea-nombre">{fmtFecha.format(s.inicio)} – {fmtFecha.format(new Date(s.fin.getTime() - 1))}</span>
+          <span className="tarea-meta">{g ? `Ganó ${g.nombre}` : 'Empate'}</span>
+        </span>
+        {datos.perfiles.map(p => (
+          <span key={p.id} className={`semana-pts${g?.id === p.id ? ' gana' : ''}`}><Avatar perfil={p} /> {tot.get(p.id) ?? 0}</span>
+        ))}
+        <span className={`flecha${abierta ? ' abierta' : ''}`}><Icono n="abajo" /></span>
+      </button>
+      {abierta && (
+        <ul className="detalle">
+          {detalle.length === 0 && <li>Sin movimientos.</li>}
+          {detalle.map((m, i) => (
+            <li key={i}>
+              <Avatar perfil={datos.perfiles.find(p => p.id === m.perfil_id)!} />
+              <span className="tarea-texto">
+                <span>{datos.tareas.find(t => t.id === m.tarea_id)?.nombre}</span>
+                <span className="tarea-meta">{m.tipo === 'completada' ? fmtCorta.format(m.instante) : 'No cumplida'}</span>
+              </span>
+              <span className={m.puntos < 0 ? 'neg' : 'pos'}>{m.puntos > 0 ? '+' : ''}{m.puntos}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   )
 }

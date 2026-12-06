@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { supabase } from './supabase.ts'
+import { DEMO, demoDatos } from './demo.ts'
 import type { Completada, Seleccion, Tarea } from './puntaje.ts'
 
 export interface Perfil { id: number; nombre: string }
@@ -18,6 +19,7 @@ export function useDatos(activo: boolean) {
   const [cargando, setCargando] = useState(true)
 
   const recargar = useCallback(async () => {
+    if (DEMO) { setDatos(demoDatos()); setCargando(false); return }
     const [p, t, s, c] = await Promise.all([
       supabase.from('perfiles').select('*').order('id'),
       supabase.from('tareas').select('*').order('nombre'),
@@ -35,6 +37,7 @@ export function useDatos(activo: boolean) {
     if (!activo) return
     refrescar = () => void recargar()
     void recargar()
+    if (DEMO) return
     let t: ReturnType<typeof setTimeout> | undefined
     const programar = () => { clearTimeout(t); t = setTimeout(() => void recargar(), 300) }
     const canal = supabase.channel('hogar')
