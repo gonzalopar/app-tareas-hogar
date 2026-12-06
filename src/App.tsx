@@ -359,6 +359,7 @@ function MisTareas({ datos, perfil, ahora, irALista }: { datos: Datos; perfil: P
                         <span className="tarea-texto">
                           <span className="tarea-nombre">{t.nombre}</span>
                           <span className={`tarea-meta${!c && sol?.estado === 'pendiente' ? ' aviso' : ''}`}>{meta}</span>
+                          {t.periodicidad === 'diario' && <DiasSemana t={t} datos={datos} ahora={ahora} />}
                         </span>
                         <span className="chip-puntos">+{t.puntos}<small>{porPeriodo[t.periodicidad].replace('por ', '/')}</small></span>
                       </button>
@@ -933,5 +934,33 @@ function Historial({ datos, movs, ahora }: { datos: Datos; movs: Movimiento[]; a
         <Grafico perfiles={datos.perfiles} grupos={grupos} />
       </div>
     </section>
+  )
+}
+
+/* ---------- Casillas de lunes a domingo para tareas diarias ---------- */
+
+const LETRAS = ['L', 'M', 'M', 'J', 'V', 'S', 'D']
+const fmtDiaLargo = new Intl.DateTimeFormat('es-CL', { timeZone: ZONA, weekday: 'long', day: 'numeric' })
+
+/** Los 7 días (lunes a domingo) de la semana de puntaje en curso, con su estado. */
+function DiasSemana({ t, datos, ahora }: { t: Tarea; datos: Datos; ahora: Date }) {
+  const semana = semanaDe(ahora)
+  // La semana parte el domingo 22:00; el lunes empieza 2 h después.
+  const lunes = periodoDe('diario', new Date(semana.inicio.getTime() + 3 * 3600000))
+  const dias = []
+  let d = lunes
+  for (let i = 0; i < 7; i++) { dias.push(d); d = periodoDe('diario', d.fin) }
+  const hoy = periodoDe('diario', ahora).clave
+  const sel = datos.selecciones.filter(x => x.tarea_id === t.id)
+  return (
+    <span className="dias" aria-label="Días de esta semana">
+      {dias.map((p, i) => {
+        const hecha = datos.completadas.some(c => c.tarea_id === t.id && c.periodo === p.clave)
+        const tomada = sel.some(x => new Date(x.desde) < p.fin && (!x.hasta || new Date(x.hasta) >= p.fin))
+        const estado = hecha ? 'si' : p.clave === hoy ? 'hoy' : p.fin <= ahora ? (tomada ? 'no' : 'nada') : 'futuro'
+        const txt = { si: `+${t.puntos}`, no: `−${t.puntos}`, hoy: 'hoy, pendiente', futuro: 'por venir', nada: 'sin asignar' }[estado]
+        return <span key={p.clave} className={`dia ${estado}`} title={`${fmtDiaLargo.format(p.inicio)}: ${txt}`}>{LETRAS[i]}</span>
+      })}
+    </span>
   )
 }
