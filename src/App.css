@@ -30,8 +30,7 @@
 /* ---------- Pantallas iniciales ---------- */
 .centro { min-height: 100dvh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px; padding: 24px; text-align: center; }
 .marca { display: flex; flex-direction: column; align-items: center; gap: 12px; }
-.marca img { width: 88px; height: 88px; border-radius: 24px; box-shadow: var(--sombra); }
-.marca h1 { font-size: 28px; font-weight: 400; }
+.marca img { width: min(320px, 82vw); height: auto; }
 .secundario { color: var(--texto2); font-size: 15px; line-height: 1.4; }
 .elegir-perfil { display: flex; gap: 32px; }
 .elegir-perfil button { display: flex; flex-direction: column; align-items: center; gap: 10px; font-size: 18px; font-weight: 500; }
@@ -168,7 +167,14 @@ button.tarea:disabled { cursor: default; }
 .pildora { position: relative; }
 .insignia { position: absolute; top: -2px; right: 12px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--rojo); color: #fff; font-size: 11px; font-weight: 700; display: grid; place-items: center; }
 html[data-tema='oscuro'] .insignia { color: #690005; }
-html[data-tema='oscuro'] .hero { background: var(--contenedor); color: var(--sobre-contenedor); }
+html[data-tema='oscuro'] .hero { background: linear-gradient(140deg, #3a2c00 0%, #1b1710 55%, var(--superficie) 100%); color: var(--texto); border: 1px solid #ffc53d40; }
+html[data-tema='oscuro'] .hero-numero { color: var(--primario); font-weight: 500; }
+html[data-tema='oscuro'] .hero-rival { background: #ffffff14; }
+html[data-tema='oscuro'] .fab { background: var(--primario); color: var(--sobre-primario); box-shadow: 0 4px 18px #ffc53d33; }
+html[data-tema='oscuro'] .grupo h2 { color: var(--texto); }
+html[data-tema='oscuro'] .solicitud { background: var(--superficie); color: var(--texto); border: 1px solid #ffc53d59; }
+html[data-tema='oscuro'] .navegacion { background: var(--superficie); border-top: 1px solid var(--superficie2); }
+html[data-tema='oscuro'] .navegacion .activa .pildora { background: var(--contenedor); color: var(--primario); }
 
 /* ---------- Resumen semanal ---------- */
 .resumen-semana { background: var(--superficie); box-shadow: var(--sombra); border: 1px solid var(--contorno); border-radius: 20px; padding: 12px 8px 12px 16px; display: flex; flex-direction: column; gap: 8px; }
@@ -234,3 +240,16 @@ button.dia { cursor: pointer; }
 button.dia:active { transform: scale(.92); }
 .dias .error { font-size: 12px; align-self: center; }
 .version { font-size: 12px; color: var(--texto2); text-align: center; padding-top: 8px; }
+
+/* ---------- Logo en la barra ---------- */
+.barra .logo-barra { height: 36px; width: auto; margin-right: 8px; }
+
+/* ---------- Ajustes manuales de puntos ---------- */
+.acciones-ajuste { display: flex; gap: 8px; }
+.acciones-ajuste .boton { flex: 1; padding: 0 12px; }
+.acciones-ajuste .ic { width: 20px; height: 20px; }
+.motivo { font-size: 15px; line-height: 1.35; font-style: italic; }
+.delta { font-weight: 700; font-size: 16px; min-width: 40px; text-align: right; }
+.delta.pos { color: var(--verde); } .delta.neg { color: var(--rojo); } .delta.nulo { color: var(--texto2); text-decoration: line-through; }
+.tarea.ajuste .tarea-nombre { font-size: 15px; }
+.tarea.ajuste.pendiente { border: 1px dashed var(--primario); }

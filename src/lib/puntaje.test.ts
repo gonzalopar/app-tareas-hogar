@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { movimientos, saldo, totalesSemana, semanasCerradas, type Tarea, type Seleccion, type Completada } from './puntaje.ts'
+import { movimientos, saldo, totalesSemana, semanasCerradas, type Tarea, type Seleccion, type Completada, type Ajuste } from './puntaje.ts'
 import { mesDe, periodoDe, periodosQueVencen, normalizarPeriodicidad } from './periodos.ts'
 import { semanaDe } from './semana.ts'
 
@@ -107,4 +107,20 @@ test('normaliza periodicidades del Excel real', () => {
   assert.equal(normalizarPeriodicidad('cuando sea necesario'), 'a_pedido')
   assert.equal(normalizarPeriodicidad('Cuando  sea necesario'), 'a_pedido')
   assert.equal(normalizarPeriodicidad('Semanal'), 'semanal')
+})
+
+test('ajustes: la resta cuenta al crearse; la suma solo si fue aprobada, en la semana de aprobación', () => {
+  const base = { motivo: 'x', resuelto_por: null, resuelto_en: null }
+  const aj: Ajuste[] = [
+    { ...base, id: 1, perfil_id: 1, tipo: 'resta', puntos: 3, estado: 'aplicada', creado_en: '2026-03-03T12:00:00Z' },
+    { ...base, id: 2, perfil_id: 1, tipo: 'suma', puntos: 5, estado: 'pendiente', creado_en: '2026-03-03T12:00:00Z' },
+    { ...base, id: 3, perfil_id: 1, tipo: 'suma', puntos: 4, estado: 'rechazada', creado_en: '2026-03-03T12:00:00Z', resuelto_en: '2026-03-04T12:00:00Z' },
+    // Pedida el domingo antes del cierre, aprobada después: cuenta en la semana siguiente.
+    { ...base, id: 4, perfil_id: 1, tipo: 'suma', puntos: 7, estado: 'aprobada', creado_en: '2026-03-08T20:00:00Z', resuelto_en: '2026-03-09T13:00:00Z', resuelto_por: 2 },
+  ]
+  const movs = movimientos([], [], [], new Date('2026-03-12T12:00:00Z'), aj)
+  assert.equal(movs.length, 2)
+  assert.equal(totalesSemana(movs, semanaDe(new Date('2026-03-03T12:00:00Z'))).get(1), -3)
+  assert.equal(totalesSemana(movs, semanaDe(new Date('2026-03-10T12:00:00Z'))).get(1), 7)
+  assert.equal(saldo(movs, [], 1), 4)
 })

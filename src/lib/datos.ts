@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { supabase } from './supabase.ts'
 import { DEMO, demoDatos } from './demo.ts'
-import type { Canje, Completada, Recompensa, Seleccion, Solicitud, Tarea } from './puntaje.ts'
+import type { Ajuste, Canje, Completada, Recompensa, Seleccion, Solicitud, Tarea } from './puntaje.ts'
 
 export interface Perfil { id: number; nombre: string }
 export interface Datos {
@@ -14,13 +14,16 @@ export interface Datos {
   premios: boolean
   /** true si la base ya admite descripción, quincenal y "cuando sea necesario" (migración 004). */
   descripciones: boolean
+  ajustes: Ajuste[]
+  /** false si la base aún no tiene la tabla de ajustes de puntos (migración 005 pendiente). */
+  conAjustes: boolean
 }
 
 /** Pide recargar los datos tras una escritura propia (no depende de que llegue el aviso en tiempo real). */
 let refrescar: () => void = () => {}
 export const avisarCambio = () => refrescar()
 
-const vacio: Datos = { perfiles: [], tareas: [], selecciones: [], completadas: [], solicitudes: [], transferencias: false, recompensas: [], canjes: [], premios: false, descripciones: false }
+const vacio: Datos = { perfiles: [], tareas: [], selecciones: [], completadas: [], solicitudes: [], transferencias: false, recompensas: [], canjes: [], premios: false, descripciones: false, ajustes: [], conAjustes: false }
 
 /** Carga todo y se resincroniza ante cualquier cambio hecho desde el otro teléfono. */
 export function useDatos(activo: boolean) {
@@ -30,7 +33,7 @@ export function useDatos(activo: boolean) {
 
   const recargar = useCallback(async () => {
     if (DEMO) { setDatos(demoDatos()); setCargando(false); return }
-    const [p, t, s, c, so, re, ca, de] = await Promise.all([
+    const [p, t, s, c, so, re, ca, de, aj] = await Promise.all([
       supabase.from('perfiles').select('*').order('id'),
       supabase.from('tareas').select('*').order('nombre'),
       supabase.from('selecciones').select('*'),
@@ -39,6 +42,7 @@ export function useDatos(activo: boolean) {
       supabase.from('recompensas').select('*').order('puntos'),
       supabase.from('canjes').select('*').order('creado_en', { ascending: false }),
       supabase.from('tareas').select('descripcion').limit(1),
+      supabase.from('ajustes').select('*').order('creado_en', { ascending: false }),
     ])
     const e = p.error ?? t.error ?? s.error ?? c.error
     if (e) { setError(e.message); setCargando(false); return }
@@ -48,12 +52,15 @@ export function useDatos(activo: boolean) {
     const sinPremios = re.error?.code === 'PGRST205' || ca.error?.code === 'PGRST205'
     const ePremios = sinPremios ? null : (re.error ?? ca.error)
     if (ePremios) { setError(ePremios.message); setCargando(false); return }
+    const sinAjustes = aj.error?.code === 'PGRST205'
+    if (aj.error && !sinAjustes) { setError(aj.error.message); setCargando(false); return }
     setError(null)
     setDatos({
       perfiles: p.data!, tareas: t.data!, selecciones: s.data!, completadas: c.data!,
       solicitudes: sinTabla ? [] : so.data!, transferencias: !sinTabla,
       recompensas: sinPremios ? [] : re.data!, canjes: sinPremios ? [] : ca.data!, premios: !sinPremios,
       descripciones: !de.error,
+      ajustes: sinAjustes ? [] : aj.data!, conAjustes: !sinAjustes,
     })
     setCargando(false)
   }, [])

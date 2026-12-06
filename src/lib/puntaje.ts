@@ -15,13 +15,35 @@ export interface Solicitud {
 export interface Recompensa { id: number; nombre: string; puntos: number; activa: boolean }
 export interface Canje { id: number; recompensa_id: number; perfil_id: number; puntos: number; creado_en: string }
 
+/** Ajuste manual: "resta" se aplica al instante; "suma" requiere aprobación del otro perfil. */
+export interface Ajuste {
+  id: number; perfil_id: number; tipo: 'resta' | 'suma'; puntos: number; motivo: string | null
+  estado: 'aplicada' | 'pendiente' | 'aprobada' | 'rechazada' | 'cancelada'
+  resuelto_por: number | null; creado_en: string; resuelto_en: string | null
+}
+
 export interface Movimiento {
   perfil_id: number
-  tarea_id: number
-  puntos: number // positivo = completada, negativo = no cumplida
+  tarea_id: number // 0 en los ajustes manuales
+  puntos: number // positivo = completada o suma aprobada, negativo = no cumplida o resta
   instante: Date // momento que define la semana a la que se carga
-  tipo: 'completada' | 'no_cumplida'
+  tipo: 'completada' | 'no_cumplida' | 'ajuste'
   periodo: string
+  motivo?: string | null
+}
+
+/** Movimientos de los ajustes manuales: la resta cuenta al crearse; la suma, al aprobarse. */
+export function movimientosAjustes(ajustes: Ajuste[], ahora: Date): Movimiento[] {
+  const out: Movimiento[] = []
+  for (const a of ajustes) {
+    const cuenta = a.tipo === 'resta' ? a.estado === 'aplicada' : a.estado === 'aprobada'
+    const cuando = a.tipo === 'resta' ? a.creado_en : a.resuelto_en
+    if (!cuenta || !cuando) continue
+    const instante = new Date(cuando)
+    if (instante.getTime() > ahora.getTime()) continue
+    out.push({ perfil_id: a.perfil_id, tarea_id: 0, puntos: a.tipo === 'resta' ? -a.puntos : a.puntos, instante, tipo: 'ajuste', periodo: `a:${a.id}`, motivo: a.motivo })
+  }
+  return out
 }
 
 /**
@@ -29,7 +51,7 @@ export interface Movimiento {
  * Una tarea seleccionada (no diaria) que llega al fin de su período sin completarse resta sus puntos actuales.
  * Un período se evalúa si la selección estaba vigente al terminar ese período.
  */
-export function movimientos(tareas: Tarea[], selecciones: Seleccion[], completadas: Completada[], ahora: Date): Movimiento[] {
+export function movimientos(tareas: Tarea[], selecciones: Seleccion[], completadas: Completada[], ahora: Date, ajustes: Ajuste[] = []): Movimiento[] {
   const porId = new Map(tareas.map(t => [t.id, t]))
   // Una ocurrencia (tarea + período) cuenta como cumplida la complete quien la complete,
   // p.ej. tras una transferencia aprobada.
@@ -52,7 +74,7 @@ export function movimientos(tareas: Tarea[], selecciones: Seleccion[], completad
       })
     }
   }
-  return out
+  return out.concat(movimientosAjustes(ajustes, ahora))
 }
 
 export function totalesSemana(movs: Movimiento[], semana: Semana): Map<number, number> {

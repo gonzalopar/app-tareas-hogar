@@ -51,5 +51,11 @@ export function demoDatos(): Datos {
     canjes: [{ id: 1, recompensa_id: 1, perfil_id: 2, puntos: 30, creado_en: hace(4) }],
     premios: true,
     descripciones: true,
+    conAjustes: true,
+    ajustes: [
+      { id: 3, perfil_id: 2, tipo: 'suma' as const, puntos: 5, motivo: 'Llevé el auto a la revisión técnica', estado: 'pendiente' as const, resuelto_por: null, creado_en: hace(0.05), resuelto_en: null },
+      { id: 2, perfil_id: 1, tipo: 'resta' as const, puntos: 2, motivo: 'Marqué la loza sin hacerla', estado: 'aplicada' as const, resuelto_por: null, creado_en: hace(1), resuelto_en: null },
+      { id: 1, perfil_id: 1, tipo: 'suma' as const, puntos: 4, motivo: 'Arreglé la llave del baño', estado: 'aprobada' as const, resuelto_por: 2, creado_en: hace(3), resuelto_en: hace(2.9) },
+    ],
   }
 }

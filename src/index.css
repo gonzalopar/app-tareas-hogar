@@ -13,12 +13,14 @@
   -webkit-font-smoothing: antialiased;
 }
 html[data-tema='oscuro'] {
-    --primario: #80d4d6; --sobre-primario: #003738;
-    --contenedor: #004f51; --sobre-contenedor: #9cf1f2;
-    --tonal: #324b4b; --sobre-tonal: #cce8e7;
+    /* Fondo negro como el logo. Dorado = puntos, premios y acción principal (recompensa).
+       Verde = tarea hecha (logro). Coral = restas y pendientes. Azul/naranjo = identidad de cada perfil. */
+    --primario: #ffc53d; --sobre-primario: #241a00;
+    --contenedor: #3d2f00; --sobre-contenedor: #ffe39a;
+    --tonal: #2a2a33; --sobre-tonal: #ececf4;
     --p1: #338ced; --p1-fondo: #17395f; --p1-tinta: #b6d4f8; --p2: #e76624; --p2-fondo: #5c2a10; --p2-tinta: #ffc8a8;
-    --fondo: #0e1515; --superficie: #1a2121; --superficie2: #242b2b; --contorno: #3f4948;
-    --texto: #dde4e3; --texto2: #bec9c8; --rojo: #ffb4ab; --verde: #8bd89a;
+    --fondo: #000000; --superficie: #15151a; --superficie2: #212128; --contorno: #3b3b45;
+    --texto: #f1f1f5; --texto2: #b3b3c0; --rojo: #ff7a6e; --verde: #34d27b;
     --sombra: none;
     color-scheme: dark;
 }
