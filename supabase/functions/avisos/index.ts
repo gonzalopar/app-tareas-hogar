@@ -591,7 +591,7 @@ function movimientos(tareas, selecciones, completadas, ahora) {
   }));
   for (const s of selecciones) {
     const t = porId.get(s.tarea_id);
-    if (!t) continue;
+    if (!t || t.periodicidad === "diario") continue;
     const desde = new Date(s.desde);
     const hasta = s.hasta ? new Date(Math.min(new Date(s.hasta).getTime(), ahora.getTime())) : ahora;
     for (const per of periodosQueVencen(t.periodicidad, desde, hasta)) {
@@ -691,7 +691,8 @@ Deno.serve(async (req) => {
     if (nuevas.length === 0) continue;
     const titulo = nuevas.length === 1 ? `\u23F0 ${nuevas[0].t.nombre} vence pronto` : `\u23F0 ${nuevas.length} tareas vencen pronto`;
     const cuerpo = nuevas.map((x) => `${x.t.nombre} (+${x.t.puntos}) hasta las ${fmtHora.format(new Date(x.fin.getTime() - 6e4))}`).join("\n");
-    await enviar(p.id, titulo, cuerpo + "\nSi no la completas, resta sus puntos.", `recordatorio-${p.id}`);
+    const restan = nuevas.some((x) => x.t.periodicidad !== "diario");
+    await enviar(p.id, titulo, cuerpo + (restan ? "\nSi no la completas, resta sus puntos." : ""), `recordatorio-${p.id}`);
   }
   const cerrada = semanaAnterior(semanaDe(ahora));
   if (ahora.getTime() - cerrada.fin.getTime() < 6 * 36e5 && await marcar(`s|${cerrada.inicio.toISOString()}`)) {

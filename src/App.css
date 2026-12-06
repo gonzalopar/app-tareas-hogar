@@ -214,9 +214,8 @@ html[data-tema='oscuro'] .hero { background: var(--contenedor); color: var(--sob
 
 /* ---------- Días de la semana (tareas diarias) ---------- */
 .dias { display: flex; gap: 4px; margin-top: 6px; }
-.dia { width: 24px; height: 24px; border-radius: 6px; display: grid; place-items: center; font-size: 11px; font-weight: 700; background: var(--superficie2); color: var(--texto2); }
+.dia { width: 30px; height: 30px; font-family: inherit; border: 0; padding: 0; border-radius: 6px; display: grid; place-items: center; font-size: 11px; font-weight: 700; background: var(--superficie2); color: var(--texto2); }
 .dia.si { background: var(--verde); color: var(--superficie); }
-.dia.no { background: color-mix(in srgb, var(--rojo) 25%, var(--superficie)); color: var(--rojo); text-decoration: line-through; }
 .dia.hoy { outline: 2px solid var(--primario); outline-offset: -2px; color: var(--texto); }
 .dia.futuro, .dia.nada { opacity: .5; }
 
@@ -231,3 +230,6 @@ html[data-tema='oscuro'] .hero { background: var(--contenedor); color: var(--sob
 .chips.envolver { flex-wrap: wrap; }
 .campo textarea { font: inherit; font-size: 16px; padding: 12px 16px; border-radius: 12px; border: 1px solid var(--contorno); background: var(--superficie); color: var(--texto); resize: vertical; outline: none; }
 .campo textarea:focus { border: 2px solid var(--primario); padding: 11px 15px; }
+button.dia { cursor: pointer; }
+button.dia:active { transform: scale(.92); }
+.dias .error { font-size: 12px; align-self: center; }

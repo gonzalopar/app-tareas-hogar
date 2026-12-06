@@ -33,7 +33,7 @@ test('periodosQueVencen cuenta 3 días completos', () => {
   assert.deepEqual(ps.map(p => p.clave), ['d:2026-12-01', 'd:2026-12-02', 'd:2026-12-03'])
 })
 
-test('completadas suman y no cumplidas restan', () => {
+test('diarias: suman los días hechos y los no hechos no restan', () => {
   const sel: Seleccion[] = [{ id: 1, perfil_id: 1, tarea_id: 1, desde: '2026-12-01T15:00:00Z', hasta: null }]
   const comp: Completada[] = [
     { id: 1, perfil_id: 1, tarea_id: 1, puntos: 2, periodo: 'd:2026-12-01', completada_en: '2026-12-01T20:00:00Z' },
@@ -42,7 +42,7 @@ test('completadas suman y no cumplidas restan', () => {
   const ahora = new Date('2026-12-04T12:00:00Z')
   const movs = movimientos(tareas, sel, comp, ahora)
   const tot = totalesSemana(movs, semanaDe(ahora))
-  assert.equal(tot.get(1), 2 + 2 - 2) // falta el día 2
+  assert.equal(tot.get(1), 2 + 2) // el día 2 sin hacer no resta
 })
 
 test('selección liberada deja de restar', () => {
@@ -64,7 +64,7 @@ test('tarea transferida: suma al que la hizo y no resta al dueño', () => {
   const ahora = new Date('2026-12-03T12:00:00Z')
   const tot = totalesSemana(movimientos(tareas, sel, comp, ahora), semanaDe(ahora))
   assert.equal(tot.get(1), 2)
-  assert.equal(tot.get(2), -2) // solo falta el día 1
+  assert.equal(tot.get(2) ?? 0, 0) // diaria: el día 1 sin hacer no resta
 })
 
 test('saldo descuenta canjes', () => {

@@ -4,8 +4,8 @@ import { configurado, supabase } from './lib/supabase.ts'
 import { avisarCambio, useDatos, type Datos, type Perfil } from './lib/datos.ts'
 import { DEMO } from './lib/demo.ts'
 import { leerExcel, type ResultadoExcel } from './lib/excel.ts'
-import { PERIODICIDADES, claveAPedido, mesDe, periodoDe, type Periodicidad } from './lib/periodos.ts'
-import { completadaEnPeriodoActual, movimientos, saldo, semanasCerradas, totalesEntre, totalesSemana, type Movimiento, type Recompensa, type Tarea } from './lib/puntaje.ts'
+import { PERIODICIDADES, claveAPedido, mesDe, periodoDe, type Periodicidad, type Periodo } from './lib/periodos.ts'
+import { completadaEnPeriodoActual, movimientos, saldo, semanasCerradas, totalesEntre, totalesSemana, type Completada, type Movimiento, type Recompensa, type Tarea } from './lib/puntaje.ts'
 import { ZONA, semanaAnterior, semanaDe, type Semana } from './lib/semana.ts'
 import { activarAvisos, desactivarAvisos, pushDisponible, reasignarAvisos, suscripcionActual } from './lib/push.ts'
 import { Grafico } from './Grafico.tsx'
@@ -370,14 +370,14 @@ function MisTareas({ datos, perfil, ahora, irALista }: { datos: Datos; perfil: P
                         meta={t.periodicidad === 'a_pedido' ? `${vecesSemana(datos, t.id, perfil.id, ahora).length} veces esta semana · toca el check cada vez que la hagas` : meta}
                         aviso={!c && sol?.estado === 'pendiente'}
                         deshacer={t.periodicidad === 'a_pedido' && vecesSemana(datos, t.id, perfil.id, ahora).length > 0 ? () => void deshacerUltima(t) : undefined}
-                        extra={t.periodicidad === 'diario' && <DiasSemana t={t} datos={datos} ahora={ahora} />} />
+                        extra={t.periodicidad === 'diario' && <DiasSemana t={t} datos={datos} ahora={ahora} perfilId={mia || !c ? perfil.id : undefined} />} />
                     )
                   })}
                 </div>
               </section>
             )
           })}
-          <p className="nota">Si una tarea no se completa a tiempo, resta sus puntos.</p>
+          <p className="nota">Las diarias suman por cada día marcado (puedes marcar días anteriores de esta semana). Las demás restan si vencen sin hacerse.</p>
         </>
       )}
 
@@ -958,25 +958,46 @@ function Historial({ datos, movs, ahora }: { datos: Datos; movs: Movimiento[]; a
 const LETRAS = ['L', 'M', 'M', 'J', 'V', 'S', 'D']
 const fmtDiaLargo = new Intl.DateTimeFormat('es-CL', { timeZone: ZONA, weekday: 'long', day: 'numeric' })
 
-/** Los 7 días (lunes a domingo) de la semana de puntaje en curso, con su estado. */
-function DiasSemana({ t, datos, ahora }: { t: Tarea; datos: Datos; ahora: Date }) {
+/**
+ * Los 7 días (lunes a domingo) de la semana de puntaje en curso. Si la tarea es tuya, puedes
+ * marcar o desmarcar hoy y cualquier día anterior de la semana (no los futuros).
+ */
+function DiasSemana({ t, datos, ahora, perfilId }: { t: Tarea; datos: Datos; ahora: Date; perfilId?: number }) {
+  const [error, setError] = useState<string | null>(null)
   const semana = semanaDe(ahora)
   // La semana parte el domingo 22:00; el lunes empieza 2 h después.
   const lunes = periodoDe('diario', new Date(semana.inicio.getTime() + 3 * 3600000))
-  const dias = []
+  const dias: Periodo[] = []
   let d = lunes
   for (let i = 0; i < 7; i++) { dias.push(d); d = periodoDe('diario', d.fin) }
   const hoy = periodoDe('diario', ahora).clave
-  const sel = datos.selecciones.filter(x => x.tarea_id === t.id)
+
+  const alternar = async (p: Periodo, hecha: Completada | undefined) => {
+    if (!perfilId) return
+    const { error } = hecha
+      ? await supabase.from('completadas').delete().eq('id', hecha.id)
+      : await supabase.from('completadas').insert({
+        tarea_id: t.id, perfil_id: perfilId, puntos: t.puntos, periodo: p.clave,
+        // Marcado a posteriori: se registra en ese día (mediodía), para que sume en su semana.
+        completada_en: new Date(Math.min(ahora.getTime(), p.inicio.getTime() + 12 * 3600000)).toISOString(),
+      })
+    setError(error ? (error.code === '23505' ? 'Ese día ya estaba marcado.' : error.message) : null)
+    avisarCambio()
+  }
+
   return (
-    <span className="dias" aria-label="Días de esta semana">
+    <span className="dias" aria-label="Días de esta semana" onClick={e => e.stopPropagation()}>
       {dias.map((p, i) => {
-        const hecha = datos.completadas.some(c => c.tarea_id === t.id && c.periodo === p.clave)
-        const tomada = sel.some(x => new Date(x.desde) < p.fin && (!x.hasta || new Date(x.hasta) >= p.fin))
-        const estado = hecha ? 'si' : p.clave === hoy ? 'hoy' : p.fin <= ahora ? (tomada ? 'no' : 'nada') : 'futuro'
-        const txt = { si: `+${t.puntos}`, no: `−${t.puntos}`, hoy: 'hoy, pendiente', futuro: 'por venir', nada: 'sin asignar' }[estado]
-        return <span key={p.clave} className={`dia ${estado}`} title={`${fmtDiaLargo.format(p.inicio)}: ${txt}`}>{LETRAS[i]}</span>
+        const hecha = datos.completadas.find(c => c.tarea_id === t.id && c.periodo === p.clave)
+        const futuro = p.inicio > ahora
+        const estado = hecha ? 'si' : p.clave === hoy ? 'hoy' : futuro ? 'futuro' : 'vacio'
+        const puede = Boolean(perfilId) && !futuro && (!hecha || hecha.perfil_id === perfilId)
+        const etiqueta = `${fmtDiaLargo.format(p.inicio)}: ${hecha ? `hecha (+${hecha.puntos})` : futuro ? 'por venir' : 'sin marcar'}`
+        return puede
+          ? <button key={p.clave} type="button" className={`dia ${estado}`} aria-label={etiqueta} aria-pressed={Boolean(hecha)} onClick={() => void alternar(p, hecha)}>{LETRAS[i]}</button>
+          : <span key={p.clave} className={`dia ${estado}`} title={etiqueta}>{LETRAS[i]}</span>
       })}
+      {error && <span className="error">{error}</span>}
     </span>
   )
 }
@@ -995,13 +1016,15 @@ function TarjetaMia({ t, hecha, bloqueada, alternar, meta, aviso, extra, deshace
   return (
     <div className={`tarea mia${hecha ? ' hecha' : ''}`}>
       <button className="check" aria-label={hecha ? 'Desmarcar' : 'Marcar como hecha'} disabled={bloqueada} onClick={alternar}><Icono n="check" /></button>
-      <button className="tarea-texto" onClick={() => (VARIANTE === 'c' ? setHoja(true) : VARIANTE === 'b' ? setAbierta(!abierta) : alternar())}>
-        <span className="tarea-nombre">{t.nombre}</span>
-        {VARIANTE === 'a' && desc && <span className="descripcion recortada">{desc}</span>}
-        {VARIANTE === 'b' && desc && abierta && <span className="descripcion">{desc}</span>}
-        <span className={`tarea-meta${aviso ? ' aviso' : ''}`}>{meta}</span>
+      <div className="tarea-texto">
+        <button className="tarea-texto" onClick={() => (VARIANTE === 'c' ? setHoja(true) : VARIANTE === 'b' ? setAbierta(!abierta) : alternar())}>
+          <span className="tarea-nombre">{t.nombre}</span>
+          {VARIANTE === 'a' && desc && <span className="descripcion recortada">{desc}</span>}
+          {VARIANTE === 'b' && desc && abierta && <span className="descripcion">{desc}</span>}
+          <span className={`tarea-meta${aviso ? ' aviso' : ''}`}>{meta}</span>
+        </button>
         {extra}
-      </button>
+      </div>
       <span className="lado">
         <span className="chip-puntos">+{t.puntos}<small>{chipPer[t.periodicidad]}</small></span>
         {deshacer && <button className="boton texto chico" onClick={deshacer}>−1</button>}

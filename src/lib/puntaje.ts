@@ -26,7 +26,7 @@ export interface Movimiento {
 
 /**
  * Todos los movimientos de puntaje hasta `ahora`.
- * Una tarea seleccionada que llega al fin de su período sin completarse resta sus puntos actuales.
+ * Una tarea seleccionada (no diaria) que llega al fin de su período sin completarse resta sus puntos actuales.
  * Un período se evalúa si la selección estaba vigente al terminar ese período.
  */
 export function movimientos(tareas: Tarea[], selecciones: Seleccion[], completadas: Completada[], ahora: Date): Movimiento[] {
@@ -40,7 +40,8 @@ export function movimientos(tareas: Tarea[], selecciones: Seleccion[], completad
   }))
   for (const s of selecciones) {
     const t = porId.get(s.tarea_id)
-    if (!t) continue
+    // Las tareas diarias no restan: un día sin hacer solo no suma.
+    if (!t || t.periodicidad === 'diario') continue
     const desde = new Date(s.desde)
     const hasta = s.hasta ? new Date(Math.min(new Date(s.hasta).getTime(), ahora.getTime())) : ahora
     for (const per of periodosQueVencen(t.periodicidad, desde, hasta)) {
