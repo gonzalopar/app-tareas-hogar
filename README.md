@@ -17,7 +17,7 @@ App web instalable (PWA) para repartir las tareas de la casa entre dos perfiles,
 2. En *Authentication → Users → Add user* crear la cuenta compartida del hogar (correo y contraseña).
 3. En *Authentication → Sign In / Providers* desactivar **Allow new users to sign up** para que nadie más pueda crear cuentas.
 4. En *Settings → API Keys* copiar la URL del proyecto y la **publishable key**.
-5. **GitHub**: en *Settings → Secrets and variables → Actions → Variables* crear `VITE_SUPABASE_URL` y `VITE_SUPABASE_PUBLISHABLE_KEY`. En *Settings → Pages* elegir *Source: GitHub Actions*.
+5. Poner la URL y la publishable key en `.env.production`. **GitHub**: en *Settings → Pages* elegir *Source: GitHub Actions*.
 6. Abrir la URL publicada en Chrome de cada Android y usar *Agregar a pantalla principal / Instalar app*.
 
 ## Desarrollo
