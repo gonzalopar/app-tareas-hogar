@@ -1,0 +1,56 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { movimientos, totalesSemana, semanasCerradas, type Tarea, type Seleccion, type Completada } from './puntaje.ts'
+import { periodoDe, periodosQueVencen, normalizarPeriodicidad } from './periodos.ts'
+import { semanaDe } from './semana.ts'
+
+const tareas: Tarea[] = [
+  { id: 1, nombre: 'Lavar loza', periodicidad: 'diario', puntos: 2, activa: true },
+  { id: 2, nombre: 'Aspirar', periodicidad: 'semanal', puntos: 5, activa: true },
+]
+
+test('normaliza periodicidad', () => {
+  assert.equal(normalizarPeriodicidad(' Diario '), 'diario')
+  assert.equal(normalizarPeriodicidad('Diaria'), 'diario')
+  assert.equal(normalizarPeriodicidad('MENSUAL'), 'mensual')
+  assert.equal(normalizarPeriodicidad('quincenal'), null)
+})
+
+test('día calendario Chile', () => {
+  const p = periodoDe('diario', new Date('2026-12-07T02:30:00Z')) // 23:30 del domingo 6 en Chile
+  assert.equal(p.clave, 'd:2026-12-06')
+  assert.equal(p.fin.toISOString(), '2026-12-07T03:00:00.000Z')
+})
+
+test('mes calendario Chile', () => {
+  const p = periodoDe('mensual', new Date('2026-12-31T23:00:00Z')) // 20:00 del 31-dic
+  assert.equal(p.clave, 'm:2026-12')
+  assert.equal(p.fin.toISOString(), '2027-01-01T03:00:00.000Z')
+})
+
+test('periodosQueVencen cuenta 3 días completos', () => {
+  const ps = periodosQueVencen('diario', new Date('2026-12-01T15:00:00Z'), new Date('2026-12-04T12:00:00Z'))
+  assert.deepEqual(ps.map(p => p.clave), ['d:2026-12-01', 'd:2026-12-02', 'd:2026-12-03'])
+})
+
+test('completadas suman y no cumplidas restan', () => {
+  const sel: Seleccion[] = [{ id: 1, perfil_id: 1, tarea_id: 1, desde: '2026-12-01T15:00:00Z', hasta: null }]
+  const comp: Completada[] = [
+    { id: 1, perfil_id: 1, tarea_id: 1, puntos: 2, periodo: 'd:2026-12-01', completada_en: '2026-12-01T20:00:00Z' },
+    { id: 2, perfil_id: 1, tarea_id: 1, puntos: 2, periodo: 'd:2026-12-03', completada_en: '2026-12-03T20:00:00Z' },
+  ]
+  const ahora = new Date('2026-12-04T12:00:00Z')
+  const movs = movimientos(tareas, sel, comp, ahora)
+  const tot = totalesSemana(movs, semanaDe(ahora))
+  assert.equal(tot.get(1), 2 + 2 - 2) // falta el día 2
+})
+
+test('selección liberada deja de restar', () => {
+  const sel: Seleccion[] = [{ id: 1, perfil_id: 2, tarea_id: 2, desde: '2026-11-20T12:00:00Z', hasta: '2026-12-03T12:00:00Z' }]
+  const ahora = new Date('2026-12-20T12:00:00Z')
+  const movs = movimientos(tareas, sel, [], ahora)
+  // Semanas que vencieron mientras estaba tomada: cierre 23-nov y 30-nov (lunes 01:00 UTC)
+  assert.equal(movs.length, 2)
+  assert.ok(movs.every(m => m.puntos === -5))
+  assert.equal(semanasCerradas(movs, ahora).length >= 2, true)
+})

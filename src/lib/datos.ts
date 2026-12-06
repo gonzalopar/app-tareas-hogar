@@ -1,0 +1,44 @@
+import { useCallback, useEffect, useState } from 'react'
+import { supabase } from './supabase.ts'
+import type { Completada, Seleccion, Tarea } from './puntaje.ts'
+
+export interface Perfil { id: number; nombre: string }
+export interface Datos { perfiles: Perfil[]; tareas: Tarea[]; selecciones: Seleccion[]; completadas: Completada[] }
+
+const vacio: Datos = { perfiles: [], tareas: [], selecciones: [], completadas: [] }
+
+/** Carga todo y se resincroniza ante cualquier cambio hecho desde el otro teléfono. */
+export function useDatos(activo: boolean) {
+  const [datos, setDatos] = useState<Datos>(vacio)
+  const [error, setError] = useState<string | null>(null)
+  const [cargando, setCargando] = useState(true)
+
+  const recargar = useCallback(async () => {
+    const [p, t, s, c] = await Promise.all([
+      supabase.from('perfiles').select('*').order('id'),
+      supabase.from('tareas').select('*').order('nombre'),
+      supabase.from('selecciones').select('*'),
+      supabase.from('completadas').select('*'),
+    ])
+    const e = p.error ?? t.error ?? s.error ?? c.error
+    if (e) { setError(e.message); setCargando(false); return }
+    setError(null)
+    setDatos({ perfiles: p.data!, tareas: t.data!, selecciones: s.data!, completadas: c.data! })
+    setCargando(false)
+  }, [])
+
+  useEffect(() => {
+    if (!activo) return
+    void recargar()
+    let t: ReturnType<typeof setTimeout> | undefined
+    const programar = () => { clearTimeout(t); t = setTimeout(() => void recargar(), 300) }
+    const canal = supabase.channel('hogar')
+      .on('postgres_changes', { event: '*', schema: 'public' }, programar)
+      .subscribe()
+    const alVolver = () => { if (document.visibilityState === 'visible') void recargar() }
+    document.addEventListener('visibilitychange', alVolver)
+    return () => { clearTimeout(t); void supabase.removeChannel(canal); document.removeEventListener('visibilitychange', alVolver) }
+  }, [activo, recargar])
+
+  return { datos, error, cargando, recargar }
+}

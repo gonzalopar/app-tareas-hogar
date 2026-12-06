@@ -1,0 +1,73 @@
+import { periodoDe, periodosQueVencen, type Periodicidad } from './periodos.ts'
+import { semanaDe, type Semana } from './semana.ts'
+
+export interface Tarea { id: number; nombre: string; periodicidad: Periodicidad; puntos: number; activa: boolean }
+export interface Seleccion { id: number; perfil_id: number; tarea_id: number; desde: string; hasta: string | null }
+export interface Completada { id: number; tarea_id: number; perfil_id: number; puntos: number; periodo: string; completada_en: string }
+
+export interface Movimiento {
+  perfil_id: number
+  tarea_id: number
+  puntos: number // positivo = completada, negativo = no cumplida
+  instante: Date // momento que define la semana a la que se carga
+  tipo: 'completada' | 'no_cumplida'
+  periodo: string
+}
+
+/**
+ * Todos los movimientos de puntaje hasta `ahora`.
+ * Una tarea seleccionada que llega al fin de su período sin completarse resta sus puntos actuales.
+ * Un período se evalúa si la selección estaba vigente al terminar ese período.
+ */
+export function movimientos(tareas: Tarea[], selecciones: Seleccion[], completadas: Completada[], ahora: Date): Movimiento[] {
+  const porId = new Map(tareas.map(t => [t.id, t]))
+  const hechas = new Set(completadas.map(c => `${c.perfil_id}|${c.tarea_id}|${c.periodo}`))
+  const out: Movimiento[] = completadas.map(c => ({
+    perfil_id: c.perfil_id, tarea_id: c.tarea_id, puntos: c.puntos,
+    instante: new Date(c.completada_en), tipo: 'completada', periodo: c.periodo,
+  }))
+  for (const s of selecciones) {
+    const t = porId.get(s.tarea_id)
+    if (!t) continue
+    const desde = new Date(s.desde)
+    const hasta = s.hasta ? new Date(Math.min(new Date(s.hasta).getTime(), ahora.getTime())) : ahora
+    for (const per of periodosQueVencen(t.periodicidad, desde, hasta)) {
+      if (hechas.has(`${s.perfil_id}|${t.id}|${per.clave}`)) continue
+      out.push({
+        perfil_id: s.perfil_id, tarea_id: t.id, puntos: -t.puntos,
+        instante: new Date(per.fin.getTime() - 1), tipo: 'no_cumplida', periodo: per.clave,
+      })
+    }
+  }
+  return out
+}
+
+export function totalesSemana(movs: Movimiento[], semana: Semana): Map<number, number> {
+  const tot = new Map<number, number>()
+  for (const m of movs) {
+    const t = m.instante.getTime()
+    if (t >= semana.inicio.getTime() && t < semana.fin.getTime()) {
+      tot.set(m.perfil_id, (tot.get(m.perfil_id) ?? 0) + m.puntos)
+    }
+  }
+  return tot
+}
+
+/** Semanas cerradas (más reciente primero) desde la primera actividad. */
+export function semanasCerradas(movs: Movimiento[], ahora: Date): Semana[] {
+  if (movs.length === 0) return []
+  const primera = new Date(Math.min(...movs.map(m => m.instante.getTime())))
+  const out: Semana[] = []
+  let s = semanaDe(primera)
+  while (s.fin.getTime() <= ahora.getTime()) {
+    out.unshift(s)
+    s = semanaDe(s.fin)
+  }
+  return out
+}
+
+/** ¿Ya completó este perfil la tarea en el período actual? */
+export function completadaEnPeriodoActual(t: Tarea, perfilId: number, completadas: Completada[], ahora: Date): boolean {
+  const clave = periodoDe(t.periodicidad, ahora).clave
+  return completadas.some(c => c.tarea_id === t.id && c.perfil_id === perfilId && c.periodo === clave)
+}
