@@ -8,12 +8,12 @@ export function demoDatos(): Datos {
   const ahora = new Date()
   const hace = (d: number) => new Date(ahora.getTime() - d * 86400000).toISOString()
   const tareas = [
-    { id: 1, nombre: 'Lavar la loza', periodicidad: 'diario' as const, puntos: 2, activa: true },
+    { id: 1, nombre: 'Lavar la loza', periodicidad: 'diario' as const, puntos: 2, activa: true, descripcion: 'Lavar lo utilizado para la comida completa de 1 día' },
     { id: 2, nombre: 'Sacar la basura', periodicidad: 'diario' as const, puntos: 1, activa: true },
-    { id: 3, nombre: 'Aspirar la casa', periodicidad: 'semanal' as const, puntos: 5, activa: true },
+    { id: 3, nombre: 'Limpiar baño', periodicidad: 'semanal' as const, puntos: 4, activa: true, descripcion: 'Barrer o aspirar, ducha, lavamanos, wc, espejo, interruptores' },
     { id: 4, nombre: 'Limpiar baños', periodicidad: 'semanal' as const, puntos: 6, activa: true },
     { id: 5, nombre: 'Cambiar sábanas', periodicidad: 'semanal' as const, puntos: 3, activa: true },
-    { id: 6, nombre: 'Limpiar refrigerador', periodicidad: 'mensual' as const, puntos: 8, activa: true },
+    { id: 6, nombre: 'Limpiar refri profundo', periodicidad: 'mensual' as const, puntos: 3, activa: true, descripcion: 'Limpiar cada una de las repisas y paredes del refrigerador y congelador. Limpiar por fuera.' },
     { id: 7, nombre: 'Regar plantas', periodicidad: 'semanal' as const, puntos: 2, activa: true },
   ]
   const sel = (id: number, p: number, t: number) => ({ id, perfil_id: p, tarea_id: t, desde: hace(20), hasta: null })
@@ -50,5 +50,6 @@ export function demoDatos(): Datos {
     ],
     canjes: [{ id: 1, recompensa_id: 1, perfil_id: 2, puntos: 30, creado_en: hace(4) }],
     premios: true,
+    descripciones: true,
   }
 }

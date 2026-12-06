@@ -1,8 +1,14 @@
 import { fromZonedTime, toZonedTime } from 'date-fns-tz'
-import { ZONA, semanaDe } from './semana.ts'
+import { ZONA, semanaAnterior, semanaDe } from './semana.ts'
 
-export type Periodicidad = 'diario' | 'semanal' | 'mensual'
-export const PERIODICIDADES: Periodicidad[] = ['diario', 'semanal', 'mensual']
+export type Periodicidad = 'diario' | 'semanal' | 'quincenal' | 'mensual' | 'a_pedido'
+export const PERIODICIDADES: Periodicidad[] = ['diario', 'semanal', 'quincenal', 'mensual', 'a_pedido']
+
+/** Inicio de la primera quincena: domingo 4-ene-2026 22:00 (hora de Chile). Las quincenas son pares de semanas de puntaje. */
+const ANCLA_QUINCENA = semanaDe(new Date('2026-01-07T12:00:00Z')).inicio
+const SEMANA_MS = 7 * 86400000
+/** Las tareas "a pedido" no tienen período: cada vez que se completan cuentan aparte y nunca vencen. */
+const SIN_FIN = new Date('9999-12-31T00:00:00Z')
 
 export interface Periodo {
   /** Clave estable, p.ej. "d:2026-12-06", "s:2026-12-07T01:00:00.000Z", "m:2026-12". */
@@ -26,11 +32,20 @@ export function normalizarPeriodicidad(v: unknown): Periodicidad | null {
   if (t === 'diario' || t === 'diaria') return 'diario'
   if (t === 'semanal') return 'semanal'
   if (t === 'mensual') return 'mensual'
+  if (t === 'quincenal') return 'quincenal'
+  if (['cuando sea necesario', 'a pedido', 'segun necesidad', 'cuando se necesite', 'a_pedido'].includes(t.replace(/\s+/g, ' '))) return 'a_pedido'
   return null
 }
 
 /** Período de la periodicidad que contiene el instante. */
 export function periodoDe(p: Periodicidad, instante: Date): Periodo {
+  if (p === 'a_pedido') return { clave: 'p', inicio: new Date(0), fin: SIN_FIN }
+  if (p === 'quincenal') {
+    let s = semanaDe(instante)
+    const n = Math.round((s.inicio.getTime() - ANCLA_QUINCENA.getTime()) / SEMANA_MS)
+    if (((n % 2) + 2) % 2 === 1) s = semanaAnterior(s)
+    return { clave: 'q:' + s.inicio.toISOString(), inicio: s.inicio, fin: semanaDe(s.fin).fin }
+  }
   if (p === 'semanal') {
     const s = semanaDe(instante)
     return { clave: 's:' + s.inicio.toISOString(), inicio: s.inicio, fin: s.fin }
@@ -46,6 +61,7 @@ export function periodoDe(p: Periodicidad, instante: Date): Periodo {
 /** Períodos que terminan en (desde, hasta], en orden. */
 export function periodosQueVencen(p: Periodicidad, desde: Date, hasta: Date): Periodo[] {
   const out: Periodo[] = []
+  if (p === 'a_pedido') return out
   let per = periodoDe(p, desde)
   while (per.fin.getTime() <= hasta.getTime()) {
     if (per.fin.getTime() > desde.getTime()) out.push(per)
@@ -62,3 +78,6 @@ export function mesDe(instante: Date, desplazamiento = 0): Periodo {
   const zi = toZonedTime(ini, ZONA)
   return { clave: `m:${zi.getFullYear()}-${pad(zi.getMonth() + 1)}`, inicio: ini, fin: pared(y, m + 1, 1) }
 }
+
+/** Clave única para cada vez que se completa una tarea "a pedido". */
+export const claveAPedido = () => `p:${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`

@@ -539,12 +539,22 @@ function semanaAnterior(s) {
 }
 
 // src/lib/periodos.ts
+var ANCLA_QUINCENA = semanaDe(/* @__PURE__ */ new Date("2026-01-07T12:00:00Z")).inicio;
+var SEMANA_MS = 7 * 864e5;
+var SIN_FIN = /* @__PURE__ */ new Date("9999-12-31T00:00:00Z");
 var pad = (n) => String(n).padStart(2, "0");
 function pared(y, m, d, h = 0) {
   const iso = new Date(Date.UTC(y, m, d, h)).toISOString().slice(0, 19);
   return fromZonedTime(iso, ZONA);
 }
 function periodoDe(p, instante) {
+  if (p === "a_pedido") return { clave: "p", inicio: /* @__PURE__ */ new Date(0), fin: SIN_FIN };
+  if (p === "quincenal") {
+    let s = semanaDe(instante);
+    const n = Math.round((s.inicio.getTime() - ANCLA_QUINCENA.getTime()) / SEMANA_MS);
+    if ((n % 2 + 2) % 2 === 1) s = semanaAnterior(s);
+    return { clave: "q:" + s.inicio.toISOString(), inicio: s.inicio, fin: semanaDe(s.fin).fin };
+  }
   if (p === "semanal") {
     const s = semanaDe(instante);
     return { clave: "s:" + s.inicio.toISOString(), inicio: s.inicio, fin: s.fin };
@@ -558,6 +568,7 @@ function periodoDe(p, instante) {
 }
 function periodosQueVencen(p, desde, hasta) {
   const out = [];
+  if (p === "a_pedido") return out;
   let per = periodoDe(p, desde);
   while (per.fin.getTime() <= hasta.getTime()) {
     if (per.fin.getTime() > desde.getTime()) out.push(per);
@@ -633,7 +644,7 @@ async function marcar(clave) {
 async function borrarSuscripcion(endpoint) {
   await fetch(`${URL_BASE}/rest/v1/suscripciones?endpoint=eq.${encodeURIComponent(endpoint)}`, { method: "DELETE", headers: H });
 }
-var HORAS_ANTES = { diario: 4, semanal: 4, mensual: 14 };
+var HORAS_ANTES = { diario: 4, semanal: 4, quincenal: 4, mensual: 14, a_pedido: 0 };
 var fmtHora = new Intl.DateTimeFormat("es-CL", { timeZone: "America/Santiago", hour: "2-digit", minute: "2-digit" });
 Deno.serve(async (req) => {
   if (req.headers.get("x-cron-secret") !== Deno.env.get("CRON_SECRET")) return new Response("no autorizado", { status: 401 });
@@ -669,7 +680,7 @@ Deno.serve(async (req) => {
     const porVencer = [];
     for (const s of selecciones.filter((x) => x.perfil_id === p.id && x.hasta === null)) {
       const t = tareas.find((x) => x.id === s.tarea_id && x.activa);
-      if (!t) continue;
+      if (!t || t.periodicidad === "a_pedido") continue;
       const per = periodoDe(t.periodicidad, ahora);
       const aviso = per.fin.getTime() - HORAS_ANTES[t.periodicidad] * 36e5;
       if (ahora.getTime() < aviso || hechas.has(`${t.id}|${per.clave}`)) continue;

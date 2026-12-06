@@ -1,7 +1,7 @@
 import { periodoDe, periodosQueVencen, type Periodicidad } from './periodos.ts'
 import { semanaDe, type Semana } from './semana.ts'
 
-export interface Tarea { id: number; nombre: string; periodicidad: Periodicidad; puntos: number; activa: boolean }
+export interface Tarea { id: number; nombre: string; periodicidad: Periodicidad; puntos: number; activa: boolean; descripcion?: string | null }
 export interface Seleccion { id: number; perfil_id: number; tarea_id: number; desde: string; hasta: string | null }
 export interface Completada { id: number; tarea_id: number; perfil_id: number; puntos: number; periodo: string; completada_en: string }
 
@@ -80,6 +80,7 @@ export function semanasCerradas(movs: Movimiento[], ahora: Date): Semana[] {
 
 /** Completación de la tarea en el período actual (de cualquier perfil), si existe. */
 export function completadaEnPeriodoActual(t: Tarea, completadas: Completada[], ahora: Date): Completada | undefined {
+  if (t.periodicidad === 'a_pedido') return undefined // se puede completar las veces que haga falta
   const clave = periodoDe(t.periodicidad, ahora).clave
   return completadas.find(c => c.tarea_id === t.id && c.periodo === clave)
 }

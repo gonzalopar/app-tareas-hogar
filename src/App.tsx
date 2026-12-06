@@ -4,7 +4,7 @@ import { configurado, supabase } from './lib/supabase.ts'
 import { avisarCambio, useDatos, type Datos, type Perfil } from './lib/datos.ts'
 import { DEMO } from './lib/demo.ts'
 import { leerExcel, type ResultadoExcel } from './lib/excel.ts'
-import { PERIODICIDADES, mesDe, periodoDe, type Periodicidad } from './lib/periodos.ts'
+import { PERIODICIDADES, claveAPedido, mesDe, periodoDe, type Periodicidad } from './lib/periodos.ts'
 import { completadaEnPeriodoActual, movimientos, saldo, semanasCerradas, totalesEntre, totalesSemana, type Movimiento, type Recompensa, type Tarea } from './lib/puntaje.ts'
 import { ZONA, semanaAnterior, semanaDe, type Semana } from './lib/semana.ts'
 import { activarAvisos, desactivarAvisos, pushDisponible, reasignarAvisos, suscripcionActual } from './lib/push.ts'
@@ -17,10 +17,17 @@ const fmtDiaHora = new Intl.DateTimeFormat('es-CL', { timeZone: ZONA, weekday: '
 const fmtFecha = new Intl.DateTimeFormat('es-CL', { timeZone: ZONA, day: 'numeric', month: 'short' })
 const fmtCorta = new Intl.DateTimeFormat('es-CL', { timeZone: ZONA, weekday: 'short', day: 'numeric', month: 'short' })
 
-const etiquetaPer: Record<Periodicidad, string> = { diario: 'Diaria', semanal: 'Semanal', mensual: 'Mensual' }
-const cuando: Record<Periodicidad, string> = { diario: 'hoy', semanal: 'esta semana', mensual: 'este mes' }
-const porPeriodo: Record<Periodicidad, string> = { diario: 'por día', semanal: 'por semana', mensual: 'por mes' }
-const tituloGrupo: Record<Periodicidad, string> = { diario: 'Hoy', semanal: 'Esta semana', mensual: 'Este mes' }
+const etiquetaPer: Record<Periodicidad, string> = { diario: 'Diaria', semanal: 'Semanal', quincenal: 'Quincenal', mensual: 'Mensual', a_pedido: 'Cuando sea necesario' }
+const cuando: Record<Periodicidad, string> = { diario: 'hoy', semanal: 'esta semana', quincenal: 'esta quincena', mensual: 'este mes', a_pedido: 'esta semana' }
+const porPeriodo: Record<Periodicidad, string> = { diario: 'por día', semanal: 'por semana', quincenal: 'por quincena', mensual: 'por mes', a_pedido: 'cada vez' }
+const tituloGrupo: Record<Periodicidad, string> = { diario: 'Hoy', semanal: 'Esta semana', quincenal: 'Esta quincena', mensual: 'Este mes', a_pedido: 'Cuando sea necesario' }
+const chipPer: Record<Periodicidad, string> = { diario: '/día', semanal: '/semana', quincenal: '/quincena', mensual: '/mes', a_pedido: '/vez' }
+
+/** Cuántas veces completó un perfil una tarea "a pedido" en la semana en curso. */
+function vecesSemana(datos: Datos, tareaId: number, perfilId: number, ahora: Date) {
+  const s = semanaDe(ahora)
+  return datos.completadas.filter(c => c.tarea_id === tareaId && c.perfil_id === perfilId && new Date(c.completada_en) >= s.inicio && new Date(c.completada_en) < s.fin)
+}
 
 /** "2 d 5 h", "5 h 12 min", "12 min". */
 function restante(ms: number) {
@@ -35,7 +42,8 @@ function restante(ms: number) {
 function vence(p: Periodicidad, fin: Date) {
   const ultimo = new Date(fin.getTime() - 60_000)
   if (p === 'diario') return `hasta las ${fmtHora.format(ultimo)}`
-  if (p === 'semanal') return `hasta el ${fmtDiaHora.format(fin)}`
+  if (p === 'a_pedido') return 'sin vencimiento'
+  if (p === 'semanal' || p === 'quincenal') return `hasta el ${fmtDiaHora.format(fin)}`
   return `hasta el ${fmtFecha.format(ultimo)}`
 }
 
@@ -183,7 +191,7 @@ function Hogar() {
       </nav>
 
       {hoja?.tipo === 'editar' && <EditarTarea tarea={hoja.tarea} datos={datos} cerrar={() => setHoja(null)} />}
-      {hoja?.tipo === 'excel' && <ImportarExcel cerrar={() => setHoja(null)} />}
+      {hoja?.tipo === 'excel' && <ImportarExcel datos={datos} cerrar={() => setHoja(null)} />}
       {hoja?.tipo === 'recompensa' && <EditarRecompensa r={hoja.r} cerrar={() => setHoja(null)} />}
       {hoja?.tipo === 'perfil' && (
         <HojaInferior titulo="Perfil" cerrar={() => setHoja(null)}>
@@ -271,10 +279,14 @@ function MisTareas({ datos, perfil, ahora, irALista }: { datos: Datos; perfil: P
     avisarCambio()
   }
   const alternar = (t: Tarea, hecha: boolean) => {
-    const periodo = periodoDe(t.periodicidad, new Date()).clave
+    const periodo = t.periodicidad === 'a_pedido' ? claveAPedido() : periodoDe(t.periodicidad, new Date()).clave
     return ejecutar(hecha
       ? supabase.from('completadas').delete().match({ tarea_id: t.id, perfil_id: perfil.id, periodo })
       : supabase.from('completadas').insert({ tarea_id: t.id, perfil_id: perfil.id, puntos: t.puntos, periodo }))
+  }
+  const deshacerUltima = (t: Tarea) => {
+    const ultima = vecesSemana(datos, t.id, perfil.id, new Date()).sort((a, b) => b.completada_en.localeCompare(a.completada_en))[0]
+    return ultima && ejecutar(supabase.from('completadas').delete().eq('id', ultima.id))
   }
   const solicitar = (t: Tarea) => ejecutar(
     supabase.from('solicitudes').insert({ tarea_id: t.id, periodo: periodoDe(t.periodicidad, new Date()).clave, solicitante_id: perfil.id, destinatario_id: otro.id }),
@@ -283,7 +295,7 @@ function MisTareas({ datos, perfil, ahora, irALista }: { datos: Datos; perfil: P
   const aprobar = (id: number) => ejecutar(supabase.rpc('aprobar_solicitud', { p_id: id }))
   const rechazar = (id: number) => ejecutar(supabase.from('solicitudes').update({ estado: 'rechazada', resuelta_en: new Date().toISOString() }).eq('id', id))
 
-  const pendientes = mias.filter(t => !completadaEnPeriodoActual(t, datos.completadas, ahora)).length
+  const pendientes = mias.filter(t => t.periodicidad !== 'a_pedido' && !completadaEnPeriodoActual(t, datos.completadas, ahora)).length
 
   return (
     <>
@@ -354,15 +366,11 @@ function MisTareas({ datos, perfil, ahora, irALista }: { datos: Datos; perfil: P
                       ? (mia ? 'Completada · toca para deshacer' : `Hecha por ${nombre(c.perfil_id)} (transferida)`)
                       : sol?.estado === 'pendiente' ? `${nombre(sol.solicitante_id)} pidió transferirla` : 'Toca para completar'
                     return (
-                      <button key={t.id} className={`tarea${c ? ' hecha' : ''}`} disabled={Boolean(c) && !mia} onClick={() => void alternar(t, Boolean(c))}>
-                        <span className="check"><Icono n="check" /></span>
-                        <span className="tarea-texto">
-                          <span className="tarea-nombre">{t.nombre}</span>
-                          <span className={`tarea-meta${!c && sol?.estado === 'pendiente' ? ' aviso' : ''}`}>{meta}</span>
-                          {t.periodicidad === 'diario' && <DiasSemana t={t} datos={datos} ahora={ahora} />}
-                        </span>
-                        <span className="chip-puntos">+{t.puntos}<small>{porPeriodo[t.periodicidad].replace('por ', '/')}</small></span>
-                      </button>
+                      <TarjetaMia key={t.id} t={t} hecha={Boolean(c)} bloqueada={Boolean(c) && !mia} alternar={() => void alternar(t, Boolean(c))}
+                        meta={t.periodicidad === 'a_pedido' ? `${vecesSemana(datos, t.id, perfil.id, ahora).length} veces esta semana · toca el check cada vez que la hagas` : meta}
+                        aviso={!c && sol?.estado === 'pendiente'}
+                        deshacer={t.periodicidad === 'a_pedido' && vecesSemana(datos, t.id, perfil.id, ahora).length > 0 ? () => void deshacerUltima(t) : undefined}
+                        extra={t.periodicidad === 'diario' && <DiasSemana t={t} datos={datos} ahora={ahora} />} />
                     )
                   })}
                 </div>
@@ -382,7 +390,8 @@ function MisTareas({ datos, perfil, ahora, irALista }: { datos: Datos; perfil: P
               const sol = solicitudActual(t)
               let meta: string
               let accion: ReactNode = null
-              if (c) meta = c.perfil_id === perfil.id ? 'Transferida a ti' : `Hecha por ${otro.nombre}`
+              if (t.periodicidad === 'a_pedido') meta = `${otro.nombre} la hizo ${vecesSemana(datos, t.id, otro.id, ahora).length} veces esta semana`
+              else if (c) meta = c.perfil_id === perfil.id ? 'Transferida a ti' : `Hecha por ${otro.nombre}`
               else if (sol?.estado === 'pendiente') {
                 meta = `Esperando que ${otro.nombre} apruebe`
                 accion = <button className="boton contorno chico" onClick={() => void cancelar(sol.id)}>Cancelar</button>
@@ -424,7 +433,7 @@ function Lista({ datos, perfil, ahora, editar }: { datos: Datos; perfil: Perfil;
     avisarCambio()
   }
   const alternar = async (t: Tarea, hecha: boolean) => {
-    const periodo = periodoDe(t.periodicidad, new Date()).clave
+    const periodo = t.periodicidad === 'a_pedido' ? claveAPedido() : periodoDe(t.periodicidad, new Date()).clave
     const { error } = hecha
       ? await supabase.from('completadas').delete().match({ tarea_id: t.id, perfil_id: perfil.id, periodo })
       : await supabase.from('completadas').insert({ tarea_id: t.id, perfil_id: perfil.id, puntos: t.puntos, periodo })
@@ -451,7 +460,7 @@ function Lista({ datos, perfil, ahora, editar }: { datos: Datos; perfil: Perfil;
           return (
             <div key={p.id} className="carga-item">
               <Avatar perfil={p} />
-              <div><strong>{ts.filter(t => completadaEnPeriodoActual(t, datos.completadas, ahora)).length}/{ts.length}</strong> al día<div className="tarea-meta">{ts.length} tarea{ts.length === 1 ? '' : 's'}</div></div>
+              <div><strong>{ts.filter(t => t.periodicidad !== 'a_pedido' && completadaEnPeriodoActual(t, datos.completadas, ahora)).length}/{ts.filter(t => t.periodicidad !== 'a_pedido').length}</strong> al día<div className="tarea-meta">{ts.length} tarea{ts.length === 1 ? '' : 's'}</div></div>
             </div>
           )
         })}
@@ -481,7 +490,7 @@ function Lista({ datos, perfil, ahora, editar }: { datos: Datos; perfil: Perfil;
                 const dueno = s && datos.perfiles.find(p => p.id === s.perfil_id)
                 const c = completadaEnPeriodoActual(t, datos.completadas, ahora)
                 const mia = s?.perfil_id === perfil.id
-                const estado = !s ? 'Libre' : c ? `${dueno?.nombre} · ✓ hecha ${cuando[t.periodicidad]}` : `${dueno?.nombre} · pendiente ${cuando[t.periodicidad]}`
+                const estado = !s ? 'Libre' : t.periodicidad === 'a_pedido' ? `${dueno?.nombre} · ${vecesSemana(datos, t.id, s.perfil_id, ahora).length} veces esta semana` : c ? `${dueno?.nombre} · ✓ hecha ${cuando[t.periodicidad]}` : `${dueno?.nombre} · pendiente ${cuando[t.periodicidad]}`
                 return (
                   <div key={t.id} className={`tarea${c ? ' hecha' : ''}${s ? '' : ' libre'}`}>
                     {mia && (
@@ -523,11 +532,15 @@ function EditarTarea({ tarea, datos, cerrar }: { tarea: Tarea | null; datos: Dat
   const [nombre, setNombre] = useState(tarea?.nombre ?? '')
   const [periodicidad, setPeriodicidad] = useState<Periodicidad>(tarea?.periodicidad ?? 'semanal')
   const [puntos, setPuntos] = useState(String(tarea?.puntos ?? ''))
+  const [descripcion, setDescripcion] = useState(tarea?.descripcion ?? '')
   const [error, setError] = useState<string | null>(null)
 
   const guardar = async (e: FormEvent) => {
     e.preventDefault()
-    const fila = { nombre: nombre.trim(), periodicidad, puntos: Number(puntos), editada_en: new Date().toISOString() }
+    const fila = {
+      nombre: nombre.trim(), periodicidad, puntos: Number(puntos), editada_en: new Date().toISOString(),
+      ...(datos.descripciones ? { descripcion: descripcion.trim() || null } : {}),
+    }
     const { error } = tarea
       ? await supabase.from('tareas').update(fila).eq('id', tarea.id)
       : await supabase.from('tareas').insert(fila)
@@ -551,13 +564,14 @@ function EditarTarea({ tarea, datos, cerrar }: { tarea: Tarea | null; datos: Dat
         <Campo etiqueta="Tarea"><input value={nombre} onChange={e => setNombre(e.target.value)} required /></Campo>
         <div className="campo">
           <span>Periodicidad</span>
-          <div className="segmentado">
-            {PERIODICIDADES.map(p => (
-              <button type="button" key={p} className={periodicidad === p ? 'sel' : ''} onClick={() => setPeriodicidad(p)}>{etiquetaPer[p]}</button>
+          <div className="chips envolver">
+            {PERIODICIDADES.filter(p => datos.descripciones || ['diario', 'semanal', 'mensual'].includes(p)).map(p => (
+              <button type="button" key={p} className={`chip${periodicidad === p ? ' sel' : ''}`} onClick={() => setPeriodicidad(p)}>{periodicidad === p && <Icono n="check" />}{etiquetaPer[p]}</button>
             ))}
           </div>
         </div>
         <Campo etiqueta="Puntos"><input type="number" min={1} step={1} inputMode="numeric" value={puntos} onChange={e => setPuntos(e.target.value)} required /></Campo>
+        {datos.descripciones && <Campo etiqueta="Descripción (opcional)"><textarea rows={3} value={descripcion} onChange={e => setDescripcion(e.target.value)} placeholder="Qué incluye la tarea" /></Campo>}
         {error && <p className="error">{error}</p>}
         <button type="submit" className="boton lleno ancho">Guardar</button>
         {tarea && <button type="button" className="boton texto peligro ancho" onClick={() => void eliminar()}>Eliminar tarea</button>}
@@ -566,7 +580,7 @@ function EditarTarea({ tarea, datos, cerrar }: { tarea: Tarea | null; datos: Dat
   )
 }
 
-function ImportarExcel({ cerrar }: { cerrar: () => void }) {
+function ImportarExcel({ datos, cerrar }: { datos: Datos; cerrar: () => void }) {
   const [res, setRes] = useState<ResultadoExcel | null>(null)
   const [estado, setEstado] = useState<string | null>(null)
 
@@ -577,8 +591,10 @@ function ImportarExcel({ cerrar }: { cerrar: () => void }) {
   const aplicar = async () => {
     if (!res) return
     const ahora = new Date().toISOString()
+    // Sin la migración 004 la base no acepta descripción, quincenal ni "cuando sea necesario".
+    const filas = datos.descripciones ? res.filas : res.filas.filter(f => ['diario', 'semanal', 'mensual'].includes(f.periodicidad))
     const { error } = await supabase.from('tareas').upsert(
-      res.filas.map(f => ({ ...f, activa: true, editada_en: ahora })),
+      filas.map(({ descripcion, ...f }) => ({ ...f, ...(datos.descripciones ? { descripcion } : {}), activa: true, editada_en: ahora })),
       { onConflict: 'nombre' },
     )
     if (error) return setEstado(error.message)
@@ -588,7 +604,7 @@ function ImportarExcel({ cerrar }: { cerrar: () => void }) {
 
   return (
     <HojaInferior titulo="Cargar Excel" cerrar={cerrar}>
-      <p className="secundario">Columnas <b>Tarea</b>, <b>Periodicidad</b> (diario, semanal o mensual) y <b>Puntos</b>. Las tareas con el mismo nombre se actualizan y las nuevas se agregan. No se borra nada.</p>
+      <p className="secundario">Columnas <b>Tarea</b>, <b>Periodicidad</b> (diario, semanal, quincenal, mensual o cuando sea necesario), <b>Puntos</b> o <b>Dificultad</b> y, si quieres, <b>Descripción</b>. Las tareas con el mismo nombre se actualizan y las nuevas se agregan. No se borra nada.</p>
       <label className="boton tonal ancho archivo">
         <Icono n="subir" /> Elegir archivo .xlsx
         <input type="file" accept=".xlsx" onChange={e => void leer(e.target.files?.[0])} />
@@ -962,5 +978,43 @@ function DiasSemana({ t, datos, ahora }: { t: Tarea; datos: Datos; ahora: Date }
         return <span key={p.clave} className={`dia ${estado}`} title={`${fmtDiaLargo.format(p.inicio)}: ${txt}`}>{LETRAS[i]}</span>
       })}
     </span>
+  )
+}
+
+/* ---------- Tarjeta de una tarea propia, con su descripción ---------- */
+
+/** Variante de presentación de la descripción (vista previa para elegir; solo en demo). */
+const VARIANTE = (DEMO && new URLSearchParams(location.search).get('variante')) || 'b'
+
+function TarjetaMia({ t, hecha, bloqueada, alternar, meta, aviso, extra, deshacer }: {
+  t: Tarea; hecha: boolean; bloqueada: boolean; alternar: () => void; meta: string; aviso: boolean; extra: ReactNode; deshacer?: () => void
+}) {
+  const [abierta, setAbierta] = useState(VARIANTE === 'b' && t.id === 3)
+  const [hoja, setHoja] = useState(VARIANTE === 'c' && t.id === 3)
+  const desc = t.descripcion?.trim()
+  return (
+    <div className={`tarea mia${hecha ? ' hecha' : ''}`}>
+      <button className="check" aria-label={hecha ? 'Desmarcar' : 'Marcar como hecha'} disabled={bloqueada} onClick={alternar}><Icono n="check" /></button>
+      <button className="tarea-texto" onClick={() => (VARIANTE === 'c' ? setHoja(true) : VARIANTE === 'b' ? setAbierta(!abierta) : alternar())}>
+        <span className="tarea-nombre">{t.nombre}</span>
+        {VARIANTE === 'a' && desc && <span className="descripcion recortada">{desc}</span>}
+        {VARIANTE === 'b' && desc && abierta && <span className="descripcion">{desc}</span>}
+        <span className={`tarea-meta${aviso ? ' aviso' : ''}`}>{meta}</span>
+        {extra}
+      </button>
+      <span className="lado">
+        <span className="chip-puntos">+{t.puntos}<small>{chipPer[t.periodicidad]}</small></span>
+        {deshacer && <button className="boton texto chico" onClick={deshacer}>−1</button>}
+        {VARIANTE === 'b' && desc && <span className={`flecha${abierta ? ' abierta' : ''}`}><Icono n="abajo" /></span>}
+        {VARIANTE === 'c' && desc && <span className="info">i</span>}
+      </span>
+      {hoja && (
+        <HojaInferior titulo={t.nombre} cerrar={() => setHoja(false)}>
+          <p className="secundario">{etiquetaPer[t.periodicidad]} · {t.puntos} pts</p>
+          <p className="descripcion grande">{desc}</p>
+          <button className="boton lleno ancho" onClick={() => { alternar(); setHoja(false) }}>{hecha ? 'Desmarcar' : 'Marcar como hecha'}</button>
+        </HojaInferior>
+      )}
+    </div>
   )
 }

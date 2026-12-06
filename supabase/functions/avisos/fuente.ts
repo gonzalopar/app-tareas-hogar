@@ -3,7 +3,8 @@
 //
 // Cada 15 minutos (pg_cron):
 //  - Recordatorio a cada perfil por sus tareas que vencen pronto sin completar:
-//      diaria → 20:00 · semanal → domingo 18:00 · mensual → último día 10:00 (hora de Chile)
+//      diaria → 20:00 · semanal y quincenal → domingo 18:00 · mensual → último día 10:00 (hora de Chile)
+//      Las tareas "cuando sea necesario" no tienen recordatorio.
 //  - Domingo 22:00: resumen de la semana cerrada a ambos perfiles (ganador y no cumplidas).
 import * as webpush from 'jsr:@negrel/webpush@0.5.0'
 import { periodoDe, type Periodicidad } from '../../../src/lib/periodos.ts'
@@ -38,7 +39,7 @@ async function borrarSuscripcion(endpoint: string) {
 }
 
 /** Momento del recordatorio dentro del período (horas antes del fin). */
-const HORAS_ANTES: Record<Periodicidad, number> = { diario: 4, semanal: 4, mensual: 14 }
+const HORAS_ANTES: Record<Periodicidad, number> = { diario: 4, semanal: 4, quincenal: 4, mensual: 14, a_pedido: 0 }
 
 const fmtHora = new Intl.DateTimeFormat('es-CL', { timeZone: 'America/Santiago', hour: '2-digit', minute: '2-digit' })
 
@@ -81,7 +82,7 @@ Deno.serve(async req => {
     const porVencer: { t: Tarea; fin: Date; clave: string }[] = []
     for (const s of selecciones.filter(x => x.perfil_id === p.id && x.hasta === null)) {
       const t = tareas.find(x => x.id === s.tarea_id && x.activa)
-      if (!t) continue
+      if (!t || t.periodicidad === 'a_pedido') continue // sin vencimiento
       const per = periodoDe(t.periodicidad, ahora)
       const aviso = per.fin.getTime() - HORAS_ANTES[t.periodicidad] * 3600000
       if (ahora.getTime() < aviso || hechas.has(`${t.id}|${per.clave}`)) continue

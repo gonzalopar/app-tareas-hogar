@@ -12,13 +12,15 @@ export interface Datos {
   recompensas: Recompensa[]; canjes: Canje[]
   /** false si la base aún no tiene las tablas de premios (migración 003 pendiente). */
   premios: boolean
+  /** true si la base ya admite descripción, quincenal y "cuando sea necesario" (migración 004). */
+  descripciones: boolean
 }
 
 /** Pide recargar los datos tras una escritura propia (no depende de que llegue el aviso en tiempo real). */
 let refrescar: () => void = () => {}
 export const avisarCambio = () => refrescar()
 
-const vacio: Datos = { perfiles: [], tareas: [], selecciones: [], completadas: [], solicitudes: [], transferencias: false, recompensas: [], canjes: [], premios: false }
+const vacio: Datos = { perfiles: [], tareas: [], selecciones: [], completadas: [], solicitudes: [], transferencias: false, recompensas: [], canjes: [], premios: false, descripciones: false }
 
 /** Carga todo y se resincroniza ante cualquier cambio hecho desde el otro teléfono. */
 export function useDatos(activo: boolean) {
@@ -28,7 +30,7 @@ export function useDatos(activo: boolean) {
 
   const recargar = useCallback(async () => {
     if (DEMO) { setDatos(demoDatos()); setCargando(false); return }
-    const [p, t, s, c, so, re, ca] = await Promise.all([
+    const [p, t, s, c, so, re, ca, de] = await Promise.all([
       supabase.from('perfiles').select('*').order('id'),
       supabase.from('tareas').select('*').order('nombre'),
       supabase.from('selecciones').select('*'),
@@ -36,6 +38,7 @@ export function useDatos(activo: boolean) {
       supabase.from('solicitudes').select('*').order('creada_en'),
       supabase.from('recompensas').select('*').order('puntos'),
       supabase.from('canjes').select('*').order('creado_en', { ascending: false }),
+      supabase.from('tareas').select('descripcion').limit(1),
     ])
     const e = p.error ?? t.error ?? s.error ?? c.error
     if (e) { setError(e.message); setCargando(false); return }
@@ -50,6 +53,7 @@ export function useDatos(activo: boolean) {
       perfiles: p.data!, tareas: t.data!, selecciones: s.data!, completadas: c.data!,
       solicitudes: sinTabla ? [] : so.data!, transferencias: !sinTabla,
       recompensas: sinPremios ? [] : re.data!, canjes: sinPremios ? [] : ca.data!, premios: !sinPremios,
+      descripciones: !de.error,
     })
     setCargando(false)
   }, [])

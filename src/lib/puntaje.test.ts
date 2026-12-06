@@ -13,7 +13,7 @@ test('normaliza periodicidad', () => {
   assert.equal(normalizarPeriodicidad(' Diario '), 'diario')
   assert.equal(normalizarPeriodicidad('Diaria'), 'diario')
   assert.equal(normalizarPeriodicidad('MENSUAL'), 'mensual')
-  assert.equal(normalizarPeriodicidad('quincenal'), null)
+  assert.equal(normalizarPeriodicidad('trimestral'), null)
 })
 
 test('día calendario Chile', () => {
@@ -78,4 +78,33 @@ test('mesDe con desplazamiento cruza el año', () => {
   const m = mesDe(new Date('2026-01-15T12:00:00Z'), -1)
   assert.equal(m.clave, 'm:2025-12')
   assert.equal(m.fin.toISOString(), '2026-01-01T03:00:00.000Z')
+})
+
+test('quincena: dos semanas de puntaje, cierra domingo 22:00 por medio', () => {
+  const a = periodoDe('quincenal', new Date('2026-12-08T12:00:00Z'))
+  const b = periodoDe('quincenal', new Date('2026-12-15T12:00:00Z'))
+  assert.equal(a.clave, b.clave)
+  const horas = (a.fin.getTime() - a.inicio.getTime()) / 3.6e6
+  assert.ok(horas >= 335 && horas <= 337)
+  assert.equal(periodoDe('quincenal', a.fin).inicio.toISOString(), a.fin.toISOString())
+})
+
+test('a pedido: suma cada vez y nunca resta', () => {
+  const t: Tarea[] = [{ id: 9, nombre: 'Comprar gas', periodicidad: 'a_pedido', puntos: 3, activa: true }]
+  const sel: Seleccion[] = [{ id: 1, perfil_id: 1, tarea_id: 9, desde: '2026-11-01T12:00:00Z', hasta: null }]
+  const comp: Completada[] = [
+    { id: 1, perfil_id: 1, tarea_id: 9, puntos: 3, periodo: 'p:a', completada_en: '2026-12-08T12:00:00Z' },
+    { id: 2, perfil_id: 1, tarea_id: 9, puntos: 3, periodo: 'p:b', completada_en: '2026-12-09T12:00:00Z' },
+  ]
+  const ahora = new Date('2026-12-10T12:00:00Z')
+  const movs = movimientos(t, sel, comp, ahora)
+  assert.equal(movs.length, 2)
+  assert.equal(totalesSemana(movs, semanaDe(ahora)).get(1), 6)
+})
+
+test('normaliza periodicidades del Excel real', () => {
+  assert.equal(normalizarPeriodicidad('Quincenal '), 'quincenal')
+  assert.equal(normalizarPeriodicidad('cuando sea necesario'), 'a_pedido')
+  assert.equal(normalizarPeriodicidad('Cuando  sea necesario'), 'a_pedido')
+  assert.equal(normalizarPeriodicidad('Semanal'), 'semanal')
 })
