@@ -233,3 +233,4 @@ html[data-tema='oscuro'] .hero { background: var(--contenedor); color: var(--sob
 button.dia { cursor: pointer; }
 button.dia:active { transform: scale(.92); }
 .dias .error { font-size: 12px; align-self: center; }
+.version { font-size: 12px; color: var(--texto2); text-align: center; padding-top: 8px; }

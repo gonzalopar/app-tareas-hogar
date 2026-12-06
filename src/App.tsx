@@ -206,6 +206,7 @@ function Hogar() {
               <Icono n={tema === 'oscuro' ? 'sol' : 'luna'} /> <span>{tema === 'oscuro' ? 'Usar tema claro' : 'Usar tema oscuro'}</span>
             </button>
             <button className="opcion" onClick={() => void supabase.auth.signOut()}><Icono n="salir" /> <span>Cerrar sesión</span></button>
+            <p className="version">Versión {__VERSION__}</p>
           </div>
         </HojaInferior>
       )}
