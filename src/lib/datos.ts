@@ -5,6 +5,10 @@ import type { Completada, Seleccion, Tarea } from './puntaje.ts'
 export interface Perfil { id: number; nombre: string }
 export interface Datos { perfiles: Perfil[]; tareas: Tarea[]; selecciones: Seleccion[]; completadas: Completada[] }
 
+/** Pide recargar los datos tras una escritura propia (no depende de que llegue el aviso en tiempo real). */
+let refrescar: () => void = () => {}
+export const avisarCambio = () => refrescar()
+
 const vacio: Datos = { perfiles: [], tareas: [], selecciones: [], completadas: [] }
 
 /** Carga todo y se resincroniza ante cualquier cambio hecho desde el otro teléfono. */
@@ -29,6 +33,7 @@ export function useDatos(activo: boolean) {
 
   useEffect(() => {
     if (!activo) return
+    refrescar = () => void recargar()
     void recargar()
     let t: ReturnType<typeof setTimeout> | undefined
     const programar = () => { clearTimeout(t); t = setTimeout(() => void recargar(), 300) }
@@ -37,7 +42,9 @@ export function useDatos(activo: boolean) {
       .subscribe()
     const alVolver = () => { if (document.visibilityState === 'visible') void recargar() }
     document.addEventListener('visibilitychange', alVolver)
-    return () => { clearTimeout(t); void supabase.removeChannel(canal); document.removeEventListener('visibilitychange', alVolver) }
+    // Respaldo por si el aviso en tiempo real no llega: recarga cada 20 s con la app visible.
+    const sondeo = setInterval(() => { if (document.visibilityState === 'visible') void recargar() }, 20_000)
+    return () => { refrescar = () => {}; clearTimeout(t); clearInterval(sondeo); void supabase.removeChannel(canal); document.removeEventListener('visibilitychange', alVolver) }
   }, [activo, recargar])
 
   return { datos, error, cargando, recargar }

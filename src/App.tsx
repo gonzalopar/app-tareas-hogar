@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import { configurado, supabase } from './lib/supabase.ts'
-import { useDatos, type Datos, type Perfil } from './lib/datos.ts'
+import { avisarCambio, useDatos, type Datos, type Perfil } from './lib/datos.ts'
 import { leerExcel, type ResultadoExcel } from './lib/excel.ts'
 import { PERIODICIDADES, periodoDe, type Periodicidad } from './lib/periodos.ts'
 import { completadaEnPeriodoActual, movimientos, semanasCerradas, totalesSemana, type Tarea } from './lib/puntaje.ts'
@@ -105,6 +105,7 @@ function CrearPerfiles() {
     e.preventDefault()
     const { error } = await supabase.from('perfiles').upsert([{ id: 1, nombre: a.trim() }, { id: 2, nombre: b.trim() }])
     setError(error?.message ?? null)
+    avisarCambio()
   }
   return (
     <main className="centro">
@@ -144,11 +145,13 @@ function MisTareas({ datos, perfil, ahora }: { datos: Datos; perfil: Perfil; aho
       tarea_id: t.id, perfil_id: perfil.id, puntos: t.puntos, periodo: periodoDe(t.periodicidad, new Date()).clave,
     })
     setError(error ? (error.code === '23505' ? 'Ya estaba completada en este período.' : error.message) : null)
+    avisarCambio()
   }
   const deshacer = async (t: Tarea) => {
     const { error } = await supabase.from('completadas').delete()
       .match({ tarea_id: t.id, perfil_id: perfil.id, periodo: periodoDe(t.periodicidad, new Date()).clave })
     setError(error?.message ?? null)
+    avisarCambio()
   }
 
   const tot = totalesSemana(movimientos(datos.tareas, datos.selecciones, datos.completadas, ahora), semanaDe(ahora)).get(perfil.id) ?? 0
@@ -192,10 +195,12 @@ function Lista({ datos, perfil }: { datos: Datos; perfil: Perfil }) {
   const tomar = async (t: Tarea) => {
     const { error } = await supabase.from('selecciones').insert({ perfil_id: perfil.id, tarea_id: t.id })
     setError(error ? (error.code === '23505' ? 'Otro perfil ya tomó esa tarea.' : error.message) : null)
+    avisarCambio()
   }
   const soltar = async (selId: number) => {
     const { error } = await supabase.from('selecciones').update({ hasta: new Date().toISOString() }).eq('id', selId)
     setError(error?.message ?? null)
+    avisarCambio()
   }
 
   const activas = datos.tareas.filter(t => t.activa)
@@ -263,6 +268,7 @@ function EditarTarea({ tarea, datos, cerrar }: { tarea: Tarea | null; datos: Dat
       ? await supabase.from('tareas').update(fila).eq('id', tarea.id)
       : await supabase.from('tareas').insert(fila)
     if (error) return setError(error.code === '23505' ? 'Ya existe una tarea con ese nombre.' : error.message)
+    avisarCambio()
     cerrar()
   }
   const eliminar = async () => {
@@ -271,6 +277,7 @@ function EditarTarea({ tarea, datos, cerrar }: { tarea: Tarea | null; datos: Dat
     if (s) await supabase.from('selecciones').update({ hasta: new Date().toISOString() }).eq('id', s.id)
     const { error } = await supabase.from('tareas').update({ activa: false }).eq('id', tarea.id)
     if (error) return setError(error.message)
+    avisarCambio()
     cerrar()
   }
 
@@ -312,6 +319,7 @@ function ImportarExcel({ cerrar }: { cerrar: () => void }) {
       { onConflict: 'nombre' },
     )
     if (error) return setEstado(error.message)
+    avisarCambio()
     cerrar()
   }
 
