@@ -1,4 +1,5 @@
--- Esquema de la app de tareas del hogar. Ejecutar una vez en Supabase > SQL Editor.
+-- Esquema de la app de tareas del hogar. Ejecutar una vez en Supabase > SQL Editor,
+-- y luego las migraciones en orden (migracion-002-*.sql, ...).
 
 create table perfiles (
   id      smallint primary key check (id in (1, 2)),

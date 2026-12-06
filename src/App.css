@@ -153,3 +153,19 @@ button.tarea:active { background: var(--superficie2); }
 .opcion .ic { color: var(--texto2); }
 @keyframes aparece { from { opacity: 0; } }
 @keyframes sube { from { transform: translateY(100%); } }
+
+/* ---------- Transferencias ---------- */
+.solicitud { background: var(--contenedor); color: var(--sobre-contenedor); border-radius: 16px; padding: 14px 16px 8px; display: flex; flex-direction: column; gap: 8px; }
+.solicitud .tarea-meta { color: inherit; opacity: .8; }
+.solicitud-texto { display: flex; gap: 12px; align-items: flex-start; }
+.solicitud-acciones { display: flex; justify-content: flex-end; gap: 4px; }
+.solicitud .boton.texto { color: inherit; }
+.tarea-meta.aviso { color: var(--p2); font-weight: 500; }
+.tarea.ajena { background: none; box-shadow: none; border: 1px dashed var(--contorno); }
+.tarea.ajena .check { width: 32px; height: 32px; }
+.tarea.ajena .check .ic { width: 20px; height: 20px; }
+button.tarea:disabled { cursor: default; }
+.pildora { position: relative; }
+.insignia { position: absolute; top: -2px; right: 12px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--rojo); color: #fff; font-size: 11px; font-weight: 700; display: grid; place-items: center; }
+html[data-tema='oscuro'] .insignia { color: #690005; }
+html[data-tema='oscuro'] .hero { background: var(--contenedor); color: var(--sobre-contenedor); }

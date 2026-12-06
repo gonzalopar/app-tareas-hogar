@@ -42,6 +42,17 @@ function useAhora() {
   return ahora
 }
 
+/** Tema guardado en el teléfono (oscuro por defecto); index.html lo aplica antes de cargar. */
+function useTema() {
+  const [tema, setTema] = useState(() => document.documentElement.dataset.tema ?? 'oscuro')
+  useEffect(() => {
+    document.documentElement.dataset.tema = tema
+    localStorage.setItem('tema', tema)
+    document.querySelector('meta[name=theme-color]')?.setAttribute('content', tema === 'oscuro' ? '#0e1515' : '#f4fbfa')
+  }, [tema])
+  return [tema, setTema] as const
+}
+
 function Avatar({ perfil, grande }: { perfil: Perfil; grande?: boolean }) {
   return <span className={`avatar p${perfil.id}${grande ? ' grande' : ''}`}>{perfil.nombre.trim().charAt(0).toUpperCase()}</span>
 }
@@ -117,6 +128,7 @@ function Hogar() {
   const [pestana, setPestana] = useState<Pestana>('mias')
   const [hoja, setHoja] = useState<Hoja>(null)
   const ahora = useAhora()
+  const [tema, setTema] = useTema()
 
   const elegir = (id: number | null) => {
     setPerfilId(id)
@@ -129,6 +141,7 @@ function Hogar() {
   const perfil = datos.perfiles.find(p => p.id === perfilId)
   if (!perfil) return <ElegirPerfil perfiles={datos.perfiles} elegir={elegir} />
 
+  const avisos = datos.solicitudes.filter(x => x.estado === 'pendiente' && x.destinatario_id === perfil.id).length
   const titulos: Record<Pestana, string> = { mias: 'Mis tareas', lista: 'Todas las tareas', puntajes: 'Puntajes' }
 
   return (
@@ -154,7 +167,7 @@ function Hogar() {
       <nav className="navegacion">
         {([['mias', 'tareas', 'Mis tareas'], ['lista', 'lista', 'Tareas'], ['puntajes', 'trofeo', 'Puntajes']] as const).map(([id, ic, txt]) => (
           <button key={id} className={pestana === id ? 'activa' : ''} onClick={() => setPestana(id)}>
-            <span className="pildora"><Icono n={ic} /></span>
+            <span className="pildora"><Icono n={ic} />{id === 'mias' && avisos > 0 && <span className="insignia">{avisos}</span>}</span>
             <span>{txt}</span>
           </button>
         ))}
@@ -170,6 +183,9 @@ function Hogar() {
                 <Avatar perfil={p} /> <span>{p.nombre}</span> {p.id === perfil.id && <Icono n="check" />}
               </button>
             ))}
+            <button className="opcion" onClick={() => setTema(tema === 'oscuro' ? 'claro' : 'oscuro')}>
+              <Icono n={tema === 'oscuro' ? 'sol' : 'luna'} /> <span>{tema === 'oscuro' ? 'Usar tema claro' : 'Usar tema oscuro'}</span>
+            </button>
             <button className="opcion" onClick={() => void supabase.auth.signOut()}><Icono n="salir" /> <span>Cerrar sesión</span></button>
           </div>
         </HojaInferior>
@@ -223,21 +239,40 @@ function MisTareas({ datos, perfil, ahora, irALista }: { datos: Datos; perfil: P
   const semana = semanaDe(ahora)
   const tot = totalesSemana(movimientos(datos.tareas, datos.selecciones, datos.completadas, ahora), semana)
   const otro = datos.perfiles.find(p => p.id !== perfil.id)!
-  const mias = datos.selecciones
-    .filter(s => s.perfil_id === perfil.id && s.hasta === null)
+  const tareasDe = (pid: number) => datos.selecciones
+    .filter(s => s.perfil_id === pid && s.hasta === null)
     .map(s => datos.tareas.find(t => t.id === s.tarea_id))
     .filter((t): t is Tarea => Boolean(t))
+  const mias = tareasDe(perfil.id)
+  const deOtro = tareasDe(otro.id)
+  const nombre = (pid: number) => datos.perfiles.find(p => p.id === pid)?.nombre ?? '?'
+  const tarea = (id: number) => datos.tareas.find(t => t.id === id)
+  /** Última solicitud para la ocurrencia actual de la tarea. */
+  const solicitudActual = (t: Tarea) => {
+    const clave = periodoDe(t.periodicidad, ahora).clave
+    return datos.solicitudes.filter(x => x.tarea_id === t.id && x.periodo === clave).at(-1)
+  }
+  const paraMi = datos.solicitudes.filter(x => x.estado === 'pendiente' && x.destinatario_id === perfil.id)
 
-  const alternar = async (t: Tarea, hecha: boolean) => {
-    const periodo = periodoDe(t.periodicidad, new Date()).clave
-    const { error } = hecha
-      ? await supabase.from('completadas').delete().match({ tarea_id: t.id, perfil_id: perfil.id, periodo })
-      : await supabase.from('completadas').insert({ tarea_id: t.id, perfil_id: perfil.id, puntos: t.puntos, periodo })
-    setError(error ? (error.code === '23505' ? 'Ya estaba completada en este período.' : error.message) : null)
+  const ejecutar = async (op: PromiseLike<{ error: { code?: string; message: string } | null }>, duplicado = 'Esa tarea ya fue completada en este período.') => {
+    const { error } = await op
+    setError(error ? (error.code === '23505' ? duplicado : error.message) : null)
     avisarCambio()
   }
+  const alternar = (t: Tarea, hecha: boolean) => {
+    const periodo = periodoDe(t.periodicidad, new Date()).clave
+    return ejecutar(hecha
+      ? supabase.from('completadas').delete().match({ tarea_id: t.id, perfil_id: perfil.id, periodo })
+      : supabase.from('completadas').insert({ tarea_id: t.id, perfil_id: perfil.id, puntos: t.puntos, periodo }))
+  }
+  const solicitar = (t: Tarea) => ejecutar(
+    supabase.from('solicitudes').insert({ tarea_id: t.id, periodo: periodoDe(t.periodicidad, new Date()).clave, solicitante_id: perfil.id, destinatario_id: otro.id }),
+    'Ya hay una solicitud pendiente para esa tarea.')
+  const cancelar = (id: number) => ejecutar(supabase.from('solicitudes').delete().eq('id', id).eq('estado', 'pendiente'))
+  const aprobar = (id: number) => ejecutar(supabase.rpc('aprobar_solicitud', { p_id: id }))
+  const rechazar = (id: number) => ejecutar(supabase.from('solicitudes').update({ estado: 'rechazada', resuelta_en: new Date().toISOString() }).eq('id', id))
 
-  const pendientes = mias.filter(t => !completadaEnPeriodoActual(t, perfil.id, datos.completadas, ahora)).length
+  const pendientes = mias.filter(t => !completadaEnPeriodoActual(t, datos.completadas, ahora)).length
 
   return (
     <>
@@ -254,6 +289,32 @@ function MisTareas({ datos, perfil, ahora, irALista }: { datos: Datos; perfil: P
         </div>
         <div className="hero-pie"><Icono n="reloj" /> Cierre en {restante(semana.fin.getTime() - ahora.getTime())} · {fmtDiaHora.format(semana.fin)}</div>
       </section>
+
+      {paraMi.length > 0 && (
+        <section className="grupo">
+          <h2>Solicitudes de transferencia</h2>
+          <div className="tarjetas">
+            {paraMi.map(x => {
+              const t = tarea(x.tarea_id)
+              return (
+                <div key={x.id} className="solicitud">
+                  <div className="solicitud-texto">
+                    <Avatar perfil={datos.perfiles.find(p => p.id === x.solicitante_id)!} />
+                    <span className="tarea-texto">
+                      <span className="tarea-nombre">{nombre(x.solicitante_id)} hizo “{t?.nombre}”</span>
+                      <span className="tarea-meta">Pide que se le transfiera · +{t?.puntos ?? 0} pts para {nombre(x.solicitante_id)} · {fmtCorta.format(new Date(x.creada_en))}</span>
+                    </span>
+                  </div>
+                  <div className="solicitud-acciones">
+                    <button className="boton texto" onClick={() => void rechazar(x.id)}>Rechazar</button>
+                    <button className="boton lleno chico" onClick={() => void aprobar(x.id)}>Aprobar</button>
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        </section>
+      )}
 
       {mias.length === 0 ? (
         <div className="vacio">
@@ -273,13 +334,18 @@ function MisTareas({ datos, perfil, ahora, irALista }: { datos: Datos; perfil: P
                 <h2>{tituloGrupo[per]} <span>{vence(per, p.fin)}</span></h2>
                 <div className="tarjetas">
                   {ts.map(t => {
-                    const hecha = completadaEnPeriodoActual(t, perfil.id, datos.completadas, ahora)
+                    const c = completadaEnPeriodoActual(t, datos.completadas, ahora)
+                    const mia = c?.perfil_id === perfil.id
+                    const sol = solicitudActual(t)
+                    const meta = c
+                      ? (mia ? 'Completada · toca para deshacer' : `Hecha por ${nombre(c.perfil_id)} (transferida)`)
+                      : sol?.estado === 'pendiente' ? `${nombre(sol.solicitante_id)} pidió transferirla` : 'Toca para completar'
                     return (
-                      <button key={t.id} className={`tarea${hecha ? ' hecha' : ''}`} onClick={() => void alternar(t, hecha)}>
+                      <button key={t.id} className={`tarea${c ? ' hecha' : ''}`} disabled={Boolean(c) && !mia} onClick={() => void alternar(t, Boolean(c))}>
                         <span className="check"><Icono n="check" /></span>
                         <span className="tarea-texto">
                           <span className="tarea-nombre">{t.nombre}</span>
-                          <span className="tarea-meta">{hecha ? 'Completada · toca para deshacer' : 'Toca para completar'}</span>
+                          <span className={`tarea-meta${!c && sol?.estado === 'pendiente' ? ' aviso' : ''}`}>{meta}</span>
                         </span>
                         <span className="chip-puntos">+{t.puntos}</span>
                       </button>
@@ -292,7 +358,39 @@ function MisTareas({ datos, perfil, ahora, irALista }: { datos: Datos; perfil: P
           <p className="nota">Si una tarea no se completa a tiempo, resta sus puntos.</p>
         </>
       )}
-      {error && <p className="error flotante">{error}</p>}
+
+      {datos.transferencias && deOtro.length > 0 && (
+        <section className="grupo">
+          <h2>Tareas de {otro.nombre} <span>¿Hiciste alguna?</span></h2>
+          <div className="tarjetas">
+            {[...deOtro].sort((a, b) => PERIODICIDADES.indexOf(a.periodicidad) - PERIODICIDADES.indexOf(b.periodicidad) || a.nombre.localeCompare(b.nombre)).map(t => {
+              const c = completadaEnPeriodoActual(t, datos.completadas, ahora)
+              const sol = solicitudActual(t)
+              let meta: string
+              let accion: ReactNode = null
+              if (c) meta = c.perfil_id === perfil.id ? 'Transferida a ti' : `Hecha por ${otro.nombre}`
+              else if (sol?.estado === 'pendiente') {
+                meta = `Esperando que ${otro.nombre} apruebe`
+                accion = <button className="boton contorno chico" onClick={() => void cancelar(sol.id)}>Cancelar</button>
+              } else {
+                meta = `Pendiente · ${tituloGrupo[t.periodicidad].toLowerCase()}${sol?.estado === 'rechazada' ? ' · tu solicitud fue rechazada' : ''}`
+                accion = <button className="boton tonal chico" onClick={() => void solicitar(t)}>Lo hice yo</button>
+              }
+              return (
+                <div key={t.id} className={`tarea ajena${c ? ' hecha' : ''}`}>
+                  <span className="check"><Icono n="check" /></span>
+                  <span className="tarea-texto">
+                    <span className="tarea-nombre">{t.nombre}</span>
+                    <span className="tarea-meta">{meta}</span>
+                  </span>
+                  {accion ?? <span className="chip-puntos">+{t.puntos}</span>}
+                </div>
+              )
+            })}
+          </div>
+        </section>
+      )}
+      {error && <p className="error flotante" onClick={() => setError(null)}>{error}</p>}
     </>
   )
 }

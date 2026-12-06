@@ -39,5 +39,9 @@ export function demoDatos(): Datos {
     tareas,
     selecciones: [sel(1, 1, 1), sel(2, 2, 2), sel(3, 1, 3), sel(4, 2, 4), sel(5, 2, 5), sel(6, 1, 6)],
     completadas,
+    solicitudes: [
+      { id: 1, tarea_id: 6, periodo: periodoDe('mensual', ahora).clave, solicitante_id: 2, destinatario_id: 1, estado: 'pendiente' as const, creada_en: hace(0.1), resuelta_en: null },
+    ],
+    transferencias: true,
   }
 }

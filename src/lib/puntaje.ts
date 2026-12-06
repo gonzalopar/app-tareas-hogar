@@ -5,6 +5,13 @@ export interface Tarea { id: number; nombre: string; periodicidad: Periodicidad;
 export interface Seleccion { id: number; perfil_id: number; tarea_id: number; desde: string; hasta: string | null }
 export interface Completada { id: number; tarea_id: number; perfil_id: number; puntos: number; periodo: string; completada_en: string }
 
+export interface Solicitud {
+  id: number; tarea_id: number; periodo: string
+  solicitante_id: number; destinatario_id: number
+  estado: 'pendiente' | 'aprobada' | 'rechazada'
+  creada_en: string; resuelta_en: string | null
+}
+
 export interface Movimiento {
   perfil_id: number
   tarea_id: number
@@ -21,7 +28,9 @@ export interface Movimiento {
  */
 export function movimientos(tareas: Tarea[], selecciones: Seleccion[], completadas: Completada[], ahora: Date): Movimiento[] {
   const porId = new Map(tareas.map(t => [t.id, t]))
-  const hechas = new Set(completadas.map(c => `${c.perfil_id}|${c.tarea_id}|${c.periodo}`))
+  // Una ocurrencia (tarea + período) cuenta como cumplida la complete quien la complete,
+  // p.ej. tras una transferencia aprobada.
+  const hechas = new Set(completadas.map(c => `${c.tarea_id}|${c.periodo}`))
   const out: Movimiento[] = completadas.map(c => ({
     perfil_id: c.perfil_id, tarea_id: c.tarea_id, puntos: c.puntos,
     instante: new Date(c.completada_en), tipo: 'completada', periodo: c.periodo,
@@ -32,7 +41,7 @@ export function movimientos(tareas: Tarea[], selecciones: Seleccion[], completad
     const desde = new Date(s.desde)
     const hasta = s.hasta ? new Date(Math.min(new Date(s.hasta).getTime(), ahora.getTime())) : ahora
     for (const per of periodosQueVencen(t.periodicidad, desde, hasta)) {
-      if (hechas.has(`${s.perfil_id}|${t.id}|${per.clave}`)) continue
+      if (hechas.has(`${t.id}|${per.clave}`)) continue
       out.push({
         perfil_id: s.perfil_id, tarea_id: t.id, puntos: -t.puntos,
         instante: new Date(per.fin.getTime() - 1), tipo: 'no_cumplida', periodo: per.clave,
@@ -66,8 +75,8 @@ export function semanasCerradas(movs: Movimiento[], ahora: Date): Semana[] {
   return out
 }
 
-/** ¿Ya completó este perfil la tarea en el período actual? */
-export function completadaEnPeriodoActual(t: Tarea, perfilId: number, completadas: Completada[], ahora: Date): boolean {
+/** Completación de la tarea en el período actual (de cualquier perfil), si existe. */
+export function completadaEnPeriodoActual(t: Tarea, completadas: Completada[], ahora: Date): Completada | undefined {
   const clave = periodoDe(t.periodicidad, ahora).clave
-  return completadas.some(c => c.tarea_id === t.id && c.perfil_id === perfilId && c.periodo === clave)
+  return completadas.find(c => c.tarea_id === t.id && c.periodo === clave)
 }

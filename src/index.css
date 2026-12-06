@@ -12,8 +12,7 @@
   -webkit-tap-highlight-color: transparent;
   -webkit-font-smoothing: antialiased;
 }
-@media (prefers-color-scheme: dark) {
-  :root {
+html[data-tema='oscuro'] {
     --primario: #80d4d6; --sobre-primario: #003738;
     --contenedor: #004f51; --sobre-contenedor: #9cf1f2;
     --tonal: #324b4b; --sobre-tonal: #cce8e7;
@@ -22,7 +21,6 @@
     --texto: #dde4e3; --texto2: #bec9c8; --rojo: #ffb4ab; --verde: #8bd89a;
     --sombra: none;
     color-scheme: dark;
-  }
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; overscroll-behavior-y: none; }

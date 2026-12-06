@@ -54,3 +54,15 @@ test('selección liberada deja de restar', () => {
   assert.ok(movs.every(m => m.puntos === -5))
   assert.equal(semanasCerradas(movs, ahora).length >= 2, true)
 })
+
+test('tarea transferida: suma al que la hizo y no resta al dueño', () => {
+  const sel: Seleccion[] = [{ id: 1, perfil_id: 2, tarea_id: 1, desde: '2026-12-01T15:00:00Z', hasta: null }]
+  const comp: Completada[] = [
+    // El perfil 1 hizo la tarea del perfil 2 el día 2 (transferencia aprobada)
+    { id: 1, perfil_id: 1, tarea_id: 1, puntos: 2, periodo: 'd:2026-12-02', completada_en: '2026-12-02T20:00:00Z' },
+  ]
+  const ahora = new Date('2026-12-03T12:00:00Z')
+  const tot = totalesSemana(movimientos(tareas, sel, comp, ahora), semanaDe(ahora))
+  assert.equal(tot.get(1), 2)
+  assert.equal(tot.get(2), -2) // solo falta el día 1
+})

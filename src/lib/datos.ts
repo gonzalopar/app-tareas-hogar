@@ -1,16 +1,21 @@
 import { useCallback, useEffect, useState } from 'react'
 import { supabase } from './supabase.ts'
 import { DEMO, demoDatos } from './demo.ts'
-import type { Completada, Seleccion, Tarea } from './puntaje.ts'
+import type { Completada, Seleccion, Solicitud, Tarea } from './puntaje.ts'
 
 export interface Perfil { id: number; nombre: string }
-export interface Datos { perfiles: Perfil[]; tareas: Tarea[]; selecciones: Seleccion[]; completadas: Completada[] }
+export interface Datos {
+  perfiles: Perfil[]; tareas: Tarea[]; selecciones: Seleccion[]; completadas: Completada[]
+  solicitudes: Solicitud[]
+  /** false si la base aún no tiene la tabla de solicitudes (migración pendiente). */
+  transferencias: boolean
+}
 
 /** Pide recargar los datos tras una escritura propia (no depende de que llegue el aviso en tiempo real). */
 let refrescar: () => void = () => {}
 export const avisarCambio = () => refrescar()
 
-const vacio: Datos = { perfiles: [], tareas: [], selecciones: [], completadas: [] }
+const vacio: Datos = { perfiles: [], tareas: [], selecciones: [], completadas: [], solicitudes: [], transferencias: false }
 
 /** Carga todo y se resincroniza ante cualquier cambio hecho desde el otro teléfono. */
 export function useDatos(activo: boolean) {
@@ -20,16 +25,23 @@ export function useDatos(activo: boolean) {
 
   const recargar = useCallback(async () => {
     if (DEMO) { setDatos(demoDatos()); setCargando(false); return }
-    const [p, t, s, c] = await Promise.all([
+    const [p, t, s, c, so] = await Promise.all([
       supabase.from('perfiles').select('*').order('id'),
       supabase.from('tareas').select('*').order('nombre'),
       supabase.from('selecciones').select('*'),
       supabase.from('completadas').select('*'),
+      supabase.from('solicitudes').select('*').order('creada_en'),
     ])
     const e = p.error ?? t.error ?? s.error ?? c.error
     if (e) { setError(e.message); setCargando(false); return }
+    // Tabla de solicitudes ausente (PGRST205): la app funciona sin transferencias.
+    const sinTabla = so.error?.code === 'PGRST205'
+    if (so.error && !sinTabla) { setError(so.error.message); setCargando(false); return }
     setError(null)
-    setDatos({ perfiles: p.data!, tareas: t.data!, selecciones: s.data!, completadas: c.data! })
+    setDatos({
+      perfiles: p.data!, tareas: t.data!, selecciones: s.data!, completadas: c.data!,
+      solicitudes: sinTabla ? [] : so.data!, transferencias: !sinTabla,
+    })
     setCargando(false)
   }, [])
 
