@@ -8,7 +8,8 @@
     "build": "tsc -b && vite build",
     "lint": "oxlint",
     "preview": "vite preview",
-    "test": "node --experimental-strip-types --test src/**/*.test.ts"
+    "test": "node --experimental-strip-types --test src/**/*.test.ts",
+    "funcion": "esbuild supabase/functions/avisos/fuente.ts --bundle --format=esm --platform=neutral --target=es2022 --external:jsr:* --banner:js=\"// Generado con npm run funcion desde fuente.ts. No editar a mano.\" --outfile=supabase/functions/avisos/index.ts"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.120.0",
@@ -23,6 +24,7 @@
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.0",
+    "esbuild": "0.28.0",
     "oxlint": "^1.94.0",
     "typescript": "~7.0.2",
     "vite": "^8.4.0"

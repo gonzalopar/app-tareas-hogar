@@ -43,5 +43,12 @@ export function demoDatos(): Datos {
       { id: 1, tarea_id: 6, periodo: periodoDe('mensual', ahora).clave, solicitante_id: 2, destinatario_id: 1, estado: 'pendiente' as const, creada_en: hace(0.1), resuelta_en: null },
     ],
     transferencias: true,
+    recompensas: [
+      { id: 1, nombre: 'Elegir la película del viernes', puntos: 30, activa: true },
+      { id: 2, nombre: 'Desayuno en la cama', puntos: 60, activa: true },
+      { id: 3, nombre: 'Un día libre de tareas', puntos: 120, activa: true },
+    ],
+    canjes: [{ id: 1, recompensa_id: 1, perfil_id: 2, puntos: 30, creado_en: hace(4) }],
+    premios: true,
   }
 }

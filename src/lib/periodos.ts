@@ -53,3 +53,12 @@ export function periodosQueVencen(p: Periodicidad, desde: Date, hasta: Date): Pe
   }
   return out
 }
+
+/** Mes calendario (hora de Chile) desplazado `desplazamiento` meses desde el que contiene `instante`. */
+export function mesDe(instante: Date, desplazamiento = 0): Periodo {
+  const z = toZonedTime(instante, ZONA)
+  const y = z.getFullYear(), m = z.getMonth() + desplazamiento
+  const ini = pared(y, m, 1)
+  const zi = toZonedTime(ini, ZONA)
+  return { clave: `m:${zi.getFullYear()}-${pad(zi.getMonth() + 1)}`, inicio: ini, fin: pared(y, m + 1, 1) }
+}

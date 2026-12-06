@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { movimientos, totalesSemana, semanasCerradas, type Tarea, type Seleccion, type Completada } from './puntaje.ts'
-import { periodoDe, periodosQueVencen, normalizarPeriodicidad } from './periodos.ts'
+import { movimientos, saldo, totalesSemana, semanasCerradas, type Tarea, type Seleccion, type Completada } from './puntaje.ts'
+import { mesDe, periodoDe, periodosQueVencen, normalizarPeriodicidad } from './periodos.ts'
 import { semanaDe } from './semana.ts'
 
 const tareas: Tarea[] = [
@@ -65,4 +65,17 @@ test('tarea transferida: suma al que la hizo y no resta al dueño', () => {
   const tot = totalesSemana(movimientos(tareas, sel, comp, ahora), semanaDe(ahora))
   assert.equal(tot.get(1), 2)
   assert.equal(tot.get(2), -2) // solo falta el día 1
+})
+
+test('saldo descuenta canjes', () => {
+  const sel: Seleccion[] = [{ id: 1, perfil_id: 1, tarea_id: 2, desde: '2026-12-01T15:00:00Z', hasta: null }]
+  const comp: Completada[] = [{ id: 1, perfil_id: 1, tarea_id: 2, puntos: 5, periodo: periodoDe('semanal', new Date('2026-12-02T12:00:00Z')).clave, completada_en: '2026-12-02T12:00:00Z' }]
+  const movs = movimientos(tareas, sel, comp, new Date('2026-12-03T12:00:00Z'))
+  assert.equal(saldo(movs, [{ id: 1, recompensa_id: 1, perfil_id: 1, puntos: 3, creado_en: '2026-12-03T00:00:00Z' }], 1), 2)
+})
+
+test('mesDe con desplazamiento cruza el año', () => {
+  const m = mesDe(new Date('2026-01-15T12:00:00Z'), -1)
+  assert.equal(m.clave, 'm:2025-12')
+  assert.equal(m.fin.toISOString(), '2026-01-01T03:00:00.000Z')
 })

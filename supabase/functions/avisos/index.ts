@@ -1,0 +1,705 @@
+// Generado con npm run funcion desde fuente.ts. No editar a mano.
+
+// supabase/functions/avisos/fuente.ts
+import * as webpush from "jsr:@negrel/webpush@0.5.0";
+
+// node_modules/date-fns-tz/dist/esm/_lib/tzTokenizeDate/index.js
+function tzTokenizeDate(date, timeZone) {
+  const dtf = getDateTimeFormat(timeZone);
+  return "formatToParts" in dtf ? partsOffset(dtf, date) : hackyOffset(dtf, date);
+}
+var typeToPos = {
+  year: 0,
+  month: 1,
+  day: 2,
+  hour: 3,
+  minute: 4,
+  second: 5
+};
+function partsOffset(dtf, date) {
+  try {
+    const formatted = dtf.formatToParts(date);
+    const filled = [];
+    for (let i = 0; i < formatted.length; i++) {
+      const pos = typeToPos[formatted[i].type];
+      if (pos !== void 0) {
+        filled[pos] = parseInt(formatted[i].value, 10);
+      }
+    }
+    return filled;
+  } catch (error) {
+    if (error instanceof RangeError) {
+      return [NaN];
+    }
+    throw error;
+  }
+}
+function hackyOffset(dtf, date) {
+  const formatted = dtf.format(date);
+  const parsed = /(\d+)\/(\d+)\/(\d+),? (\d+):(\d+):(\d+)/.exec(formatted);
+  return [
+    parseInt(parsed[3], 10),
+    parseInt(parsed[1], 10),
+    parseInt(parsed[2], 10),
+    parseInt(parsed[4], 10),
+    parseInt(parsed[5], 10),
+    parseInt(parsed[6], 10)
+  ];
+}
+var dtfCache = {};
+var testDateFormatted = new Intl.DateTimeFormat("en-US", {
+  hourCycle: "h23",
+  timeZone: "America/New_York",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  second: "2-digit"
+}).format(/* @__PURE__ */ new Date("2014-06-25T04:00:00.123Z"));
+var hourCycleSupported = testDateFormatted === "06/25/2014, 00:00:00" || testDateFormatted === "\u200E06\u200E/\u200E25\u200E/\u200E2014\u200E \u200E00\u200E:\u200E00\u200E:\u200E00";
+function getDateTimeFormat(timeZone) {
+  if (!dtfCache[timeZone]) {
+    dtfCache[timeZone] = hourCycleSupported ? new Intl.DateTimeFormat("en-US", {
+      hourCycle: "h23",
+      timeZone,
+      year: "numeric",
+      month: "numeric",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit"
+    }) : new Intl.DateTimeFormat("en-US", {
+      hour12: false,
+      timeZone,
+      year: "numeric",
+      month: "numeric",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit"
+    });
+  }
+  return dtfCache[timeZone];
+}
+
+// node_modules/date-fns-tz/dist/esm/_lib/newDateUTC/index.js
+function newDateUTC(fullYear, month, day, hour, minute, second, millisecond) {
+  const utcDate = /* @__PURE__ */ new Date(0);
+  utcDate.setUTCFullYear(fullYear, month, day);
+  utcDate.setUTCHours(hour, minute, second, millisecond);
+  return utcDate;
+}
+
+// node_modules/date-fns-tz/dist/esm/_lib/tzParseTimezone/index.js
+var MILLISECONDS_IN_HOUR = 36e5;
+var MILLISECONDS_IN_MINUTE = 6e4;
+var patterns = {
+  timezone: /([Z+-].*)$/,
+  timezoneZ: /^(Z)$/,
+  timezoneHH: /^([+-]\d{2})$/,
+  timezoneHHMM: /^([+-])(\d{2}):?(\d{2})$/
+};
+function tzParseTimezone(timezoneString, date, isUtcDate) {
+  if (!timezoneString) {
+    return 0;
+  }
+  let token = patterns.timezoneZ.exec(timezoneString);
+  if (token) {
+    return 0;
+  }
+  let hours;
+  let absoluteOffset;
+  token = patterns.timezoneHH.exec(timezoneString);
+  if (token) {
+    hours = parseInt(token[1], 10);
+    if (!validateTimezone(hours)) {
+      return NaN;
+    }
+    return -(hours * MILLISECONDS_IN_HOUR);
+  }
+  token = patterns.timezoneHHMM.exec(timezoneString);
+  if (token) {
+    hours = parseInt(token[2], 10);
+    const minutes = parseInt(token[3], 10);
+    if (!validateTimezone(hours, minutes)) {
+      return NaN;
+    }
+    absoluteOffset = Math.abs(hours) * MILLISECONDS_IN_HOUR + minutes * MILLISECONDS_IN_MINUTE;
+    return token[1] === "+" ? -absoluteOffset : absoluteOffset;
+  }
+  if (isValidTimezoneIANAString(timezoneString)) {
+    date = new Date(date || Date.now());
+    const utcDate = isUtcDate ? date : toUtcDate(date);
+    const offset = calcOffset(utcDate, timezoneString);
+    const fixedOffset = isUtcDate ? offset : fixOffset(date, offset, timezoneString);
+    return -fixedOffset;
+  }
+  return NaN;
+}
+function toUtcDate(date) {
+  return newDateUTC(date.getFullYear(), date.getMonth(), date.getDate(), date.getHours(), date.getMinutes(), date.getSeconds(), date.getMilliseconds());
+}
+function calcOffset(date, timezoneString) {
+  const tokens = tzTokenizeDate(date, timezoneString);
+  const asUTC = newDateUTC(tokens[0], tokens[1] - 1, tokens[2], tokens[3] % 24, tokens[4], tokens[5], 0).getTime();
+  let asTS = date.getTime();
+  const over = asTS % 1e3;
+  asTS -= over >= 0 ? over : 1e3 + over;
+  return asUTC - asTS;
+}
+function fixOffset(date, offset, timezoneString) {
+  const localTS = date.getTime();
+  let utcGuess = localTS - offset;
+  const o2 = calcOffset(new Date(utcGuess), timezoneString);
+  if (offset === o2) {
+    return offset;
+  }
+  utcGuess -= o2 - offset;
+  const o3 = calcOffset(new Date(utcGuess), timezoneString);
+  if (o2 === o3) {
+    return o2;
+  }
+  return Math.max(o2, o3);
+}
+function validateTimezone(hours, minutes) {
+  return -23 <= hours && hours <= 23 && (minutes == null || 0 <= minutes && minutes <= 59);
+}
+var validIANATimezoneCache = {};
+function isValidTimezoneIANAString(timeZoneString) {
+  if (validIANATimezoneCache[timeZoneString])
+    return true;
+  try {
+    new Intl.DateTimeFormat(void 0, { timeZone: timeZoneString });
+    validIANATimezoneCache[timeZoneString] = true;
+    return true;
+  } catch (error) {
+    return false;
+  }
+}
+
+// node_modules/date-fns-tz/dist/esm/format/formatters/index.js
+var MILLISECONDS_IN_MINUTE2 = 60 * 1e3;
+
+// node_modules/date-fns-tz/dist/esm/_lib/getTimezoneOffsetInMilliseconds/index.js
+function getTimezoneOffsetInMilliseconds(date) {
+  const utcDate = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate(), date.getHours(), date.getMinutes(), date.getSeconds(), date.getMilliseconds()));
+  utcDate.setUTCFullYear(date.getFullYear());
+  return +date - +utcDate;
+}
+
+// node_modules/date-fns-tz/dist/esm/_lib/tzPattern/index.js
+var tzPattern = /(Z|[+-]\d{2}(?::?\d{2})?| UTC| [a-zA-Z]+\/[a-zA-Z_]+(?:\/[a-zA-Z_]+)?)$/;
+
+// node_modules/date-fns-tz/dist/esm/toDate/index.js
+var MILLISECONDS_IN_HOUR2 = 36e5;
+var MILLISECONDS_IN_MINUTE3 = 6e4;
+var DEFAULT_ADDITIONAL_DIGITS = 2;
+var patterns2 = {
+  dateTimePattern: /^([0-9W+-]+)(T| )(.*)/,
+  datePattern: /^([0-9W+-]+)(.*)/,
+  plainTime: /:/,
+  // year tokens
+  YY: /^(\d{2})$/,
+  YYY: [
+    /^([+-]\d{2})$/,
+    // 0 additional digits
+    /^([+-]\d{3})$/,
+    // 1 additional digit
+    /^([+-]\d{4})$/
+    // 2 additional digits
+  ],
+  YYYY: /^(\d{4})/,
+  YYYYY: [
+    /^([+-]\d{4})/,
+    // 0 additional digits
+    /^([+-]\d{5})/,
+    // 1 additional digit
+    /^([+-]\d{6})/
+    // 2 additional digits
+  ],
+  // date tokens
+  MM: /^-(\d{2})$/,
+  DDD: /^-?(\d{3})$/,
+  MMDD: /^-?(\d{2})-?(\d{2})$/,
+  Www: /^-?W(\d{2})$/,
+  WwwD: /^-?W(\d{2})-?(\d{1})$/,
+  HH: /^(\d{2}([.,]\d*)?)$/,
+  HHMM: /^(\d{2}):?(\d{2}([.,]\d*)?)$/,
+  HHMMSS: /^(\d{2}):?(\d{2}):?(\d{2}([.,]\d*)?)$/,
+  // time zone tokens (to identify the presence of a tz)
+  timeZone: tzPattern
+};
+function toDate(argument, options = {}) {
+  if (arguments.length < 1) {
+    throw new TypeError("1 argument required, but only " + arguments.length + " present");
+  }
+  if (argument === null) {
+    return /* @__PURE__ */ new Date(NaN);
+  }
+  const additionalDigits = options.additionalDigits == null ? DEFAULT_ADDITIONAL_DIGITS : Number(options.additionalDigits);
+  if (additionalDigits !== 2 && additionalDigits !== 1 && additionalDigits !== 0) {
+    throw new RangeError("additionalDigits must be 0, 1 or 2");
+  }
+  if (argument instanceof Date || typeof argument === "object" && Object.prototype.toString.call(argument) === "[object Date]") {
+    return new Date(argument.getTime());
+  } else if (typeof argument === "number" || Object.prototype.toString.call(argument) === "[object Number]") {
+    return new Date(argument);
+  } else if (!(Object.prototype.toString.call(argument) === "[object String]")) {
+    return /* @__PURE__ */ new Date(NaN);
+  }
+  const dateStrings = splitDateString(argument);
+  const { year, restDateString } = parseYear(dateStrings.date, additionalDigits);
+  const date = parseDate(restDateString, year);
+  if (date === null || isNaN(date.getTime())) {
+    return /* @__PURE__ */ new Date(NaN);
+  }
+  if (date) {
+    const timestamp = date.getTime();
+    let time = 0;
+    let offset;
+    if (dateStrings.time) {
+      time = parseTime(dateStrings.time);
+      if (time === null || isNaN(time)) {
+        return /* @__PURE__ */ new Date(NaN);
+      }
+    }
+    if (dateStrings.timeZone || options.timeZone) {
+      offset = tzParseTimezone(dateStrings.timeZone || options.timeZone, new Date(timestamp + time));
+      if (isNaN(offset)) {
+        return /* @__PURE__ */ new Date(NaN);
+      }
+    } else {
+      offset = getTimezoneOffsetInMilliseconds(new Date(timestamp + time));
+      offset = getTimezoneOffsetInMilliseconds(new Date(timestamp + time + offset));
+    }
+    return new Date(timestamp + time + offset);
+  } else {
+    return /* @__PURE__ */ new Date(NaN);
+  }
+}
+function splitDateString(dateString) {
+  const dateStrings = {};
+  let parts = patterns2.dateTimePattern.exec(dateString);
+  let timeString;
+  if (!parts) {
+    parts = patterns2.datePattern.exec(dateString);
+    if (parts) {
+      dateStrings.date = parts[1];
+      timeString = parts[2];
+    } else {
+      dateStrings.date = null;
+      timeString = dateString;
+    }
+  } else {
+    dateStrings.date = parts[1];
+    timeString = parts[3];
+  }
+  if (timeString) {
+    const token = patterns2.timeZone.exec(timeString);
+    if (token) {
+      dateStrings.time = timeString.replace(token[1], "");
+      dateStrings.timeZone = token[1].trim();
+    } else {
+      dateStrings.time = timeString;
+    }
+  }
+  return dateStrings;
+}
+function parseYear(dateString, additionalDigits) {
+  if (dateString) {
+    const patternYYY = patterns2.YYY[additionalDigits];
+    const patternYYYYY = patterns2.YYYYY[additionalDigits];
+    let token = patterns2.YYYY.exec(dateString) || patternYYYYY.exec(dateString);
+    if (token) {
+      const yearString = token[1];
+      return {
+        year: parseInt(yearString, 10),
+        restDateString: dateString.slice(yearString.length)
+      };
+    }
+    token = patterns2.YY.exec(dateString) || patternYYY.exec(dateString);
+    if (token) {
+      const centuryString = token[1];
+      return {
+        year: parseInt(centuryString, 10) * 100,
+        restDateString: dateString.slice(centuryString.length)
+      };
+    }
+  }
+  return {
+    year: null
+  };
+}
+function parseDate(dateString, year) {
+  if (year === null) {
+    return null;
+  }
+  let date;
+  let month;
+  let week;
+  if (!dateString || !dateString.length) {
+    date = /* @__PURE__ */ new Date(0);
+    date.setUTCFullYear(year);
+    return date;
+  }
+  let token = patterns2.MM.exec(dateString);
+  if (token) {
+    date = /* @__PURE__ */ new Date(0);
+    month = parseInt(token[1], 10) - 1;
+    if (!validateDate(year, month)) {
+      return /* @__PURE__ */ new Date(NaN);
+    }
+    date.setUTCFullYear(year, month);
+    return date;
+  }
+  token = patterns2.DDD.exec(dateString);
+  if (token) {
+    date = /* @__PURE__ */ new Date(0);
+    const dayOfYear = parseInt(token[1], 10);
+    if (!validateDayOfYearDate(year, dayOfYear)) {
+      return /* @__PURE__ */ new Date(NaN);
+    }
+    date.setUTCFullYear(year, 0, dayOfYear);
+    return date;
+  }
+  token = patterns2.MMDD.exec(dateString);
+  if (token) {
+    date = /* @__PURE__ */ new Date(0);
+    month = parseInt(token[1], 10) - 1;
+    const day = parseInt(token[2], 10);
+    if (!validateDate(year, month, day)) {
+      return /* @__PURE__ */ new Date(NaN);
+    }
+    date.setUTCFullYear(year, month, day);
+    return date;
+  }
+  token = patterns2.Www.exec(dateString);
+  if (token) {
+    week = parseInt(token[1], 10) - 1;
+    if (!validateWeekDate(week)) {
+      return /* @__PURE__ */ new Date(NaN);
+    }
+    return dayOfISOWeekYear(year, week);
+  }
+  token = patterns2.WwwD.exec(dateString);
+  if (token) {
+    week = parseInt(token[1], 10) - 1;
+    const dayOfWeek = parseInt(token[2], 10) - 1;
+    if (!validateWeekDate(week, dayOfWeek)) {
+      return /* @__PURE__ */ new Date(NaN);
+    }
+    return dayOfISOWeekYear(year, week, dayOfWeek);
+  }
+  return null;
+}
+function parseTime(timeString) {
+  let hours;
+  let minutes;
+  let token = patterns2.HH.exec(timeString);
+  if (token) {
+    hours = parseFloat(token[1].replace(",", "."));
+    if (!validateTime(hours)) {
+      return NaN;
+    }
+    return hours % 24 * MILLISECONDS_IN_HOUR2;
+  }
+  token = patterns2.HHMM.exec(timeString);
+  if (token) {
+    hours = parseInt(token[1], 10);
+    minutes = parseFloat(token[2].replace(",", "."));
+    if (!validateTime(hours, minutes)) {
+      return NaN;
+    }
+    return hours % 24 * MILLISECONDS_IN_HOUR2 + minutes * MILLISECONDS_IN_MINUTE3;
+  }
+  token = patterns2.HHMMSS.exec(timeString);
+  if (token) {
+    hours = parseInt(token[1], 10);
+    minutes = parseInt(token[2], 10);
+    const seconds = parseFloat(token[3].replace(",", "."));
+    if (!validateTime(hours, minutes, seconds)) {
+      return NaN;
+    }
+    return hours % 24 * MILLISECONDS_IN_HOUR2 + minutes * MILLISECONDS_IN_MINUTE3 + seconds * 1e3;
+  }
+  return null;
+}
+function dayOfISOWeekYear(isoWeekYear, week, day) {
+  week = week || 0;
+  day = day || 0;
+  const date = /* @__PURE__ */ new Date(0);
+  date.setUTCFullYear(isoWeekYear, 0, 4);
+  const fourthOfJanuaryDay = date.getUTCDay() || 7;
+  const diff = week * 7 + day + 1 - fourthOfJanuaryDay;
+  date.setUTCDate(date.getUTCDate() + diff);
+  return date;
+}
+var DAYS_IN_MONTH = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+var DAYS_IN_MONTH_LEAP_YEAR = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+function isLeapYearIndex(year) {
+  return year % 400 === 0 || year % 4 === 0 && year % 100 !== 0;
+}
+function validateDate(year, month, date) {
+  if (month < 0 || month > 11) {
+    return false;
+  }
+  if (date != null) {
+    if (date < 1) {
+      return false;
+    }
+    const isLeapYear = isLeapYearIndex(year);
+    if (isLeapYear && date > DAYS_IN_MONTH_LEAP_YEAR[month]) {
+      return false;
+    }
+    if (!isLeapYear && date > DAYS_IN_MONTH[month]) {
+      return false;
+    }
+  }
+  return true;
+}
+function validateDayOfYearDate(year, dayOfYear) {
+  if (dayOfYear < 1) {
+    return false;
+  }
+  const isLeapYear = isLeapYearIndex(year);
+  if (isLeapYear && dayOfYear > 366) {
+    return false;
+  }
+  if (!isLeapYear && dayOfYear > 365) {
+    return false;
+  }
+  return true;
+}
+function validateWeekDate(week, day) {
+  if (week < 0 || week > 52) {
+    return false;
+  }
+  if (day != null && (day < 0 || day > 6)) {
+    return false;
+  }
+  return true;
+}
+function validateTime(hours, minutes, seconds) {
+  if (hours < 0 || hours >= 25) {
+    return false;
+  }
+  if (minutes != null && (minutes < 0 || minutes >= 60)) {
+    return false;
+  }
+  if (seconds != null && (seconds < 0 || seconds >= 60)) {
+    return false;
+  }
+  return true;
+}
+
+// node_modules/date-fns-tz/dist/esm/toZonedTime/index.js
+function toZonedTime(date, timeZone, options) {
+  date = toDate(date, options);
+  const offsetMilliseconds = tzParseTimezone(timeZone, date, true);
+  const d = new Date(date.getTime() - offsetMilliseconds);
+  const resultDate = /* @__PURE__ */ new Date(0);
+  resultDate.setFullYear(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
+  resultDate.setHours(d.getUTCHours(), d.getUTCMinutes(), d.getUTCSeconds(), d.getUTCMilliseconds());
+  return resultDate;
+}
+
+// node_modules/date-fns-tz/dist/esm/fromZonedTime/index.js
+function fromZonedTime(date, timeZone, options) {
+  if (typeof date === "string" && !date.match(tzPattern)) {
+    return toDate(date, { ...options, timeZone });
+  }
+  date = toDate(date, options);
+  const utc = newDateUTC(date.getFullYear(), date.getMonth(), date.getDate(), date.getHours(), date.getMinutes(), date.getSeconds(), date.getMilliseconds()).getTime();
+  const offsetMilliseconds = tzParseTimezone(timeZone, new Date(utc));
+  return new Date(utc + offsetMilliseconds);
+}
+
+// src/lib/semana.ts
+var ZONA = "America/Santiago";
+var DIA_CIERRE = 0;
+var HORA_CIERRE = 22;
+function cierreLocal(y, m, d) {
+  const pared2 = new Date(Date.UTC(y, m, d, HORA_CIERRE, 0, 0));
+  const iso = pared2.toISOString().slice(0, 19);
+  return fromZonedTime(iso, ZONA);
+}
+function semanaDe(instante) {
+  const z = toZonedTime(instante, ZONA);
+  const dow = z.getDay();
+  let atras = (dow - DIA_CIERRE + 7) % 7;
+  if (atras === 0 && z.getHours() < HORA_CIERRE) atras = 7;
+  const y = z.getFullYear();
+  const m = z.getMonth();
+  const d = z.getDate() - atras;
+  return { inicio: cierreLocal(y, m, d), fin: cierreLocal(y, m, d + 7) };
+}
+function semanaAnterior(s) {
+  return semanaDe(new Date(s.inicio.getTime() - 1));
+}
+
+// src/lib/periodos.ts
+var pad = (n) => String(n).padStart(2, "0");
+function pared(y, m, d, h = 0) {
+  const iso = new Date(Date.UTC(y, m, d, h)).toISOString().slice(0, 19);
+  return fromZonedTime(iso, ZONA);
+}
+function periodoDe(p, instante) {
+  if (p === "semanal") {
+    const s = semanaDe(instante);
+    return { clave: "s:" + s.inicio.toISOString(), inicio: s.inicio, fin: s.fin };
+  }
+  const z = toZonedTime(instante, ZONA);
+  const y = z.getFullYear(), m = z.getMonth(), d = z.getDate();
+  if (p === "diario") {
+    return { clave: `d:${y}-${pad(m + 1)}-${pad(d)}`, inicio: pared(y, m, d), fin: pared(y, m, d + 1) };
+  }
+  return { clave: `m:${y}-${pad(m + 1)}`, inicio: pared(y, m, 1), fin: pared(y, m + 1, 1) };
+}
+function periodosQueVencen(p, desde, hasta) {
+  const out = [];
+  let per = periodoDe(p, desde);
+  while (per.fin.getTime() <= hasta.getTime()) {
+    if (per.fin.getTime() > desde.getTime()) out.push(per);
+    per = periodoDe(p, per.fin);
+  }
+  return out;
+}
+
+// src/lib/puntaje.ts
+function movimientos(tareas, selecciones, completadas, ahora) {
+  const porId = new Map(tareas.map((t) => [t.id, t]));
+  const hechas = new Set(completadas.map((c) => `${c.tarea_id}|${c.periodo}`));
+  const out = completadas.map((c) => ({
+    perfil_id: c.perfil_id,
+    tarea_id: c.tarea_id,
+    puntos: c.puntos,
+    instante: new Date(c.completada_en),
+    tipo: "completada",
+    periodo: c.periodo
+  }));
+  for (const s of selecciones) {
+    const t = porId.get(s.tarea_id);
+    if (!t) continue;
+    const desde = new Date(s.desde);
+    const hasta = s.hasta ? new Date(Math.min(new Date(s.hasta).getTime(), ahora.getTime())) : ahora;
+    for (const per of periodosQueVencen(t.periodicidad, desde, hasta)) {
+      if (hechas.has(`${t.id}|${per.clave}`)) continue;
+      out.push({
+        perfil_id: s.perfil_id,
+        tarea_id: t.id,
+        puntos: -t.puntos,
+        instante: new Date(per.fin.getTime() - 1),
+        tipo: "no_cumplida",
+        periodo: per.clave
+      });
+    }
+  }
+  return out;
+}
+function totalesSemana(movs, semana) {
+  const tot = /* @__PURE__ */ new Map();
+  for (const m of movs) {
+    const t = m.instante.getTime();
+    if (t >= semana.inicio.getTime() && t < semana.fin.getTime()) {
+      tot.set(m.perfil_id, (tot.get(m.perfil_id) ?? 0) + m.puntos);
+    }
+  }
+  return tot;
+}
+
+// supabase/functions/avisos/fuente.ts
+var URL_BASE = Deno.env.get("SUPABASE_URL");
+var CLAVE = (() => {
+  const s = Deno.env.get("SUPABASE_SECRET_KEYS");
+  if (s) {
+    const o = JSON.parse(s);
+    return o.default ?? Object.values(o)[0];
+  }
+  return Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+})();
+var H = { apikey: CLAVE, Authorization: `Bearer ${CLAVE}`, "Content-Type": "application/json" };
+async function leer(tabla, query = "select=*") {
+  const r = await fetch(`${URL_BASE}/rest/v1/${tabla}?${query}`, { headers: H });
+  if (!r.ok) throw new Error(`${tabla}: ${r.status} ${await r.text()}`);
+  return await r.json();
+}
+async function marcar(clave) {
+  const r = await fetch(`${URL_BASE}/rest/v1/avisos_enviados`, { method: "POST", headers: { ...H, Prefer: "return=minimal" }, body: JSON.stringify({ clave }) });
+  if (r.status === 409) return false;
+  if (!r.ok) throw new Error(`avisos_enviados: ${r.status} ${await r.text()}`);
+  return true;
+}
+async function borrarSuscripcion(endpoint) {
+  await fetch(`${URL_BASE}/rest/v1/suscripciones?endpoint=eq.${encodeURIComponent(endpoint)}`, { method: "DELETE", headers: H });
+}
+var HORAS_ANTES = { diario: 4, semanal: 4, mensual: 14 };
+var fmtHora = new Intl.DateTimeFormat("es-CL", { timeZone: "America/Santiago", hour: "2-digit", minute: "2-digit" });
+Deno.serve(async (req) => {
+  if (req.headers.get("x-cron-secret") !== Deno.env.get("CRON_SECRET")) return new Response("no autorizado", { status: 401 });
+  const app = await webpush.ApplicationServer.new({
+    contactInformation: "mailto:avisos@example.invalid",
+    vapidKeys: await webpush.importVapidKeys(JSON.parse(Deno.env.get("VAPID_KEYS")))
+  });
+  const ahora = Deno.env.get("AHORA_PRUEBA") ? new Date(Deno.env.get("AHORA_PRUEBA")) : /* @__PURE__ */ new Date();
+  const desde = new Date(ahora.getTime() - 45 * 864e5).toISOString();
+  const [perfiles, tareas, selecciones, completadas, suscripciones] = await Promise.all([
+    leer("perfiles"),
+    leer("tareas"),
+    leer("selecciones"),
+    leer("completadas", `select=*&completada_en=gte.${desde}`),
+    leer("suscripciones")
+  ]);
+  const nombre = (id) => perfiles.find((p) => p.id === id)?.nombre ?? "?";
+  const enviados = [];
+  async function enviar(perfilId, titulo, cuerpo, etiqueta) {
+    for (const s of suscripciones.filter((x) => perfilId === null || x.perfil_id === perfilId)) {
+      try {
+        const sub = app.subscribe({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } });
+        await sub.pushTextMessage(JSON.stringify({ titulo, cuerpo, etiqueta }), { ttl: 6 * 3600, urgency: webpush.Urgency.High });
+        enviados.push(`${etiqueta} \u2192 ${nombre(s.perfil_id)}`);
+      } catch (e) {
+        if (e instanceof webpush.PushMessageError && (e.isGone() || e.response.status === 404)) await borrarSuscripcion(s.endpoint);
+        else console.error("push", e);
+      }
+    }
+  }
+  const hechas = new Set(completadas.map((c) => `${c.tarea_id}|${c.periodo}`));
+  for (const p of perfiles) {
+    const porVencer = [];
+    for (const s of selecciones.filter((x) => x.perfil_id === p.id && x.hasta === null)) {
+      const t = tareas.find((x) => x.id === s.tarea_id && x.activa);
+      if (!t) continue;
+      const per = periodoDe(t.periodicidad, ahora);
+      const aviso = per.fin.getTime() - HORAS_ANTES[t.periodicidad] * 36e5;
+      if (ahora.getTime() < aviso || hechas.has(`${t.id}|${per.clave}`)) continue;
+      porVencer.push({ t, fin: per.fin, clave: `r|${p.id}|${t.id}|${per.clave}` });
+    }
+    const nuevas = [];
+    for (const x of porVencer) if (await marcar(x.clave)) nuevas.push(x);
+    if (nuevas.length === 0) continue;
+    const titulo = nuevas.length === 1 ? `\u23F0 ${nuevas[0].t.nombre} vence pronto` : `\u23F0 ${nuevas.length} tareas vencen pronto`;
+    const cuerpo = nuevas.map((x) => `${x.t.nombre} (+${x.t.puntos}) hasta las ${fmtHora.format(new Date(x.fin.getTime() - 6e4))}`).join("\n");
+    await enviar(p.id, titulo, cuerpo + "\nSi no la completas, resta sus puntos.", `recordatorio-${p.id}`);
+  }
+  const cerrada = semanaAnterior(semanaDe(ahora));
+  if (ahora.getTime() - cerrada.fin.getTime() < 6 * 36e5 && await marcar(`s|${cerrada.inicio.toISOString()}`)) {
+    const movs = movimientos(tareas, selecciones, completadas, ahora);
+    const tot = totalesSemana(movs, cerrada);
+    const [a, b] = perfiles;
+    const va = tot.get(a.id) ?? 0, vb = tot.get(b.id) ?? 0;
+    const titulo = va === vb ? `\u{1F91D} Empate ${va}\u2013${vb}` : `\u{1F3C6} Gan\xF3 ${va > vb ? a.nombre : b.nombre}: ${Math.max(va, vb)}\u2013${Math.min(va, vb)}`;
+    const pendientes = perfiles.map((p) => {
+      const nc = movs.filter((m) => m.tipo === "no_cumplida" && m.perfil_id === p.id && m.instante >= cerrada.inicio && m.instante < cerrada.fin);
+      const cuenta = /* @__PURE__ */ new Map();
+      for (const m of nc) {
+        const n = tareas.find((t) => t.id === m.tarea_id)?.nombre ?? "?";
+        cuenta.set(n, (cuenta.get(n) ?? 0) + 1);
+      }
+      const lista = [...cuenta].map(([n, c]) => c > 1 ? `${n} \xD7${c}` : n).join(", ");
+      return `${p.nombre}: ${lista || "nada pendiente"}`;
+    });
+    await enviar(null, titulo, "Qued\xF3 pendiente \u2192\n" + pendientes.join("\n"), "resumen");
+  }
+  return new Response(JSON.stringify({ ok: true, enviados }), { headers: { "Content-Type": "application/json" } });
+});

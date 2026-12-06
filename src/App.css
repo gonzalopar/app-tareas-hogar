@@ -70,8 +70,8 @@ ul.error { margin: 0; padding-left: 18px; }
 /* ---------- Avatares ---------- */
 .avatar { width: 36px; height: 36px; border-radius: 50%; display: inline-grid; place-items: center; font-weight: 600; font-size: 16px; flex: none; }
 .avatar.grande { width: 72px; height: 72px; font-size: 30px; }
-.avatar.p1 { background: var(--p1-fondo); color: var(--p1); }
-.avatar.p2 { background: var(--p2-fondo); color: var(--p2); }
+.avatar.p1 { background: var(--p1-fondo); color: var(--p1-tinta); }
+.avatar.p2 { background: var(--p2-fondo); color: var(--p2-tinta); }
 
 /* ---------- Mis tareas ---------- */
 .hero { background: var(--primario); color: var(--sobre-primario); border-radius: 28px; padding: 20px 20px 16px; display: flex; flex-direction: column; gap: 12px; }
@@ -169,3 +169,38 @@ button.tarea:disabled { cursor: default; }
 .insignia { position: absolute; top: -2px; right: 12px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--rojo); color: #fff; font-size: 11px; font-weight: 700; display: grid; place-items: center; }
 html[data-tema='oscuro'] .insignia { color: #690005; }
 html[data-tema='oscuro'] .hero { background: var(--contenedor); color: var(--sobre-contenedor); }
+
+/* ---------- Resumen semanal ---------- */
+.resumen-semana { background: var(--superficie); box-shadow: var(--sombra); border: 1px solid var(--contorno); border-radius: 20px; padding: 12px 8px 12px 16px; display: flex; flex-direction: column; gap: 8px; }
+.resumen-cabeza { display: flex; align-items: center; gap: 8px; }
+.resumen-titulo { flex: 1; font-weight: 600; }
+.icono-boton.chico { width: 36px; height: 36px; }
+.icono-boton.chico .ic { width: 20px; height: 20px; }
+.resumen-filas { display: flex; flex-direction: column; gap: 8px; padding-right: 8px; }
+.resumen-fila { display: flex; gap: 12px; align-items: center; font-size: 14px; }
+.resumen-fila .avatar { width: 30px; height: 30px; font-size: 13px; }
+
+/* ---------- Premios ---------- */
+.tarea.premio .tarea-texto { gap: 4px; }
+.progreso { display: block; height: 6px; border-radius: 3px; background: var(--superficie2); overflow: hidden; margin-top: 4px; }
+.progreso span { display: block; height: 100%; border-radius: 3px; background: var(--primario); }
+.tarea.compacta { min-height: 60px; }
+
+/* ---------- Gráfico ---------- */
+.tarjeta-grafico { background: var(--superficie); box-shadow: var(--sombra); border-radius: 20px; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+.segmentado.chico { height: 40px; }
+.grafico svg { width: 100%; height: auto; display: block; touch-action: pan-y; }
+.grafico-lectura { display: flex; flex-direction: column; gap: 4px; min-height: 44px; }
+.grafico-valores { display: flex; gap: 16px; font-size: 14px; }
+.grafico-valores strong { font-size: 18px; font-weight: 600; margin-left: 2px; }
+.muestra { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; }
+.muestra.p1 { background: var(--p1); } .muestra.p2 { background: var(--p2); }
+.rejilla { stroke: var(--superficie2); stroke-width: 1; }
+.eje-cero { stroke: var(--contorno); stroke-width: 1; }
+.eje-texto { fill: var(--texto2); font-size: 10px; }
+.eje-texto.fuerte { fill: var(--texto); font-weight: 600; }
+.serie.p1 { fill: var(--p1); } .serie.p2 { fill: var(--p2); }
+.grupo-barras { cursor: pointer; }
+.grupo-barras .zona-toque { fill: transparent; }
+.grupo-barras.sel .zona-toque { fill: var(--superficie2); opacity: .6; }
+.grupo-barras.parcial .serie { opacity: .55; }

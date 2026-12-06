@@ -12,6 +12,9 @@ export interface Solicitud {
   creada_en: string; resuelta_en: string | null
 }
 
+export interface Recompensa { id: number; nombre: string; puntos: number; activa: boolean }
+export interface Canje { id: number; recompensa_id: number; perfil_id: number; puntos: number; creado_en: string }
+
 export interface Movimiento {
   perfil_id: number
   tarea_id: number
@@ -79,4 +82,16 @@ export function semanasCerradas(movs: Movimiento[], ahora: Date): Semana[] {
 export function completadaEnPeriodoActual(t: Tarea, completadas: Completada[], ahora: Date): Completada | undefined {
   const clave = periodoDe(t.periodicidad, ahora).clave
   return completadas.find(c => c.tarea_id === t.id && c.periodo === clave)
+}
+
+/** Saldo canjeable: todos los puntos ganados (y restados) hasta ahora, menos lo ya canjeado. */
+export function saldo(movs: Movimiento[], canjes: Canje[], perfilId: number): number {
+  const ganado = movs.filter(m => m.perfil_id === perfilId).reduce((s, m) => s + m.puntos, 0)
+  const gastado = canjes.filter(c => c.perfil_id === perfilId).reduce((s, c) => s + c.puntos, 0)
+  return ganado - gastado
+}
+
+/** Totales por perfil de los movimientos entre dos instantes [inicio, fin). */
+export function totalesEntre(movs: Movimiento[], inicio: Date, fin: Date): Map<number, number> {
+  return totalesSemana(movs, { inicio, fin })
 }

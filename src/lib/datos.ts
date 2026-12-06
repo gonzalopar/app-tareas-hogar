@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { supabase } from './supabase.ts'
 import { DEMO, demoDatos } from './demo.ts'
-import type { Completada, Seleccion, Solicitud, Tarea } from './puntaje.ts'
+import type { Canje, Completada, Recompensa, Seleccion, Solicitud, Tarea } from './puntaje.ts'
 
 export interface Perfil { id: number; nombre: string }
 export interface Datos {
@@ -9,13 +9,16 @@ export interface Datos {
   solicitudes: Solicitud[]
   /** false si la base aún no tiene la tabla de solicitudes (migración pendiente). */
   transferencias: boolean
+  recompensas: Recompensa[]; canjes: Canje[]
+  /** false si la base aún no tiene las tablas de premios (migración 003 pendiente). */
+  premios: boolean
 }
 
 /** Pide recargar los datos tras una escritura propia (no depende de que llegue el aviso en tiempo real). */
 let refrescar: () => void = () => {}
 export const avisarCambio = () => refrescar()
 
-const vacio: Datos = { perfiles: [], tareas: [], selecciones: [], completadas: [], solicitudes: [], transferencias: false }
+const vacio: Datos = { perfiles: [], tareas: [], selecciones: [], completadas: [], solicitudes: [], transferencias: false, recompensas: [], canjes: [], premios: false }
 
 /** Carga todo y se resincroniza ante cualquier cambio hecho desde el otro teléfono. */
 export function useDatos(activo: boolean) {
@@ -25,22 +28,28 @@ export function useDatos(activo: boolean) {
 
   const recargar = useCallback(async () => {
     if (DEMO) { setDatos(demoDatos()); setCargando(false); return }
-    const [p, t, s, c, so] = await Promise.all([
+    const [p, t, s, c, so, re, ca] = await Promise.all([
       supabase.from('perfiles').select('*').order('id'),
       supabase.from('tareas').select('*').order('nombre'),
       supabase.from('selecciones').select('*'),
       supabase.from('completadas').select('*'),
       supabase.from('solicitudes').select('*').order('creada_en'),
+      supabase.from('recompensas').select('*').order('puntos'),
+      supabase.from('canjes').select('*').order('creado_en', { ascending: false }),
     ])
     const e = p.error ?? t.error ?? s.error ?? c.error
     if (e) { setError(e.message); setCargando(false); return }
     // Tabla de solicitudes ausente (PGRST205): la app funciona sin transferencias.
     const sinTabla = so.error?.code === 'PGRST205'
     if (so.error && !sinTabla) { setError(so.error.message); setCargando(false); return }
+    const sinPremios = re.error?.code === 'PGRST205' || ca.error?.code === 'PGRST205'
+    const ePremios = sinPremios ? null : (re.error ?? ca.error)
+    if (ePremios) { setError(ePremios.message); setCargando(false); return }
     setError(null)
     setDatos({
       perfiles: p.data!, tareas: t.data!, selecciones: s.data!, completadas: c.data!,
       solicitudes: sinTabla ? [] : so.data!, transferencias: !sinTabla,
+      recompensas: sinPremios ? [] : re.data!, canjes: sinPremios ? [] : ca.data!, premios: !sinPremios,
     })
     setCargando(false)
   }, [])

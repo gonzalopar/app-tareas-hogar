@@ -4,9 +4,11 @@ import { configurado, supabase } from './lib/supabase.ts'
 import { avisarCambio, useDatos, type Datos, type Perfil } from './lib/datos.ts'
 import { DEMO } from './lib/demo.ts'
 import { leerExcel, type ResultadoExcel } from './lib/excel.ts'
-import { PERIODICIDADES, periodoDe, type Periodicidad } from './lib/periodos.ts'
-import { completadaEnPeriodoActual, movimientos, semanasCerradas, totalesSemana, type Movimiento, type Tarea } from './lib/puntaje.ts'
-import { ZONA, semanaDe, type Semana } from './lib/semana.ts'
+import { PERIODICIDADES, mesDe, periodoDe, type Periodicidad } from './lib/periodos.ts'
+import { completadaEnPeriodoActual, movimientos, saldo, semanasCerradas, totalesEntre, totalesSemana, type Movimiento, type Recompensa, type Tarea } from './lib/puntaje.ts'
+import { ZONA, semanaAnterior, semanaDe, type Semana } from './lib/semana.ts'
+import { activarAvisos, desactivarAvisos, pushDisponible, reasignarAvisos, suscripcionActual } from './lib/push.ts'
+import { Grafico } from './Grafico.tsx'
 import { Icono } from './Icono.tsx'
 import './App.css'
 
@@ -119,8 +121,8 @@ function Campo({ etiqueta, children }: { etiqueta: string; children: ReactNode }
   return <label className="campo"><span>{etiqueta}</span>{children}</label>
 }
 
-type Pestana = 'mias' | 'lista' | 'puntajes'
-type Hoja = { tipo: 'editar'; tarea: Tarea | null } | { tipo: 'excel' } | { tipo: 'perfil' } | null
+type Pestana = 'mias' | 'lista' | 'puntajes' | 'premios'
+type Hoja = { tipo: 'editar'; tarea: Tarea | null } | { tipo: 'excel' } | { tipo: 'perfil' } | { tipo: 'recompensa'; r: Recompensa | null } | null
 
 function Hogar() {
   const { datos, error, cargando, recargar } = useDatos(true)
@@ -132,6 +134,7 @@ function Hogar() {
 
   const elegir = (id: number | null) => {
     setPerfilId(id)
+    if (id) void reasignarAvisos(id)
     if (id) localStorage.setItem('perfil', String(id)); else localStorage.removeItem('perfil')
   }
 
@@ -142,7 +145,7 @@ function Hogar() {
   if (!perfil) return <ElegirPerfil perfiles={datos.perfiles} elegir={elegir} />
 
   const avisos = datos.solicitudes.filter(x => x.estado === 'pendiente' && x.destinatario_id === perfil.id).length
-  const titulos: Record<Pestana, string> = { mias: 'Mis tareas', lista: 'Todas las tareas', puntajes: 'Puntajes' }
+  const titulos: Record<Pestana, string> = { mias: 'Mis tareas', lista: 'Todas las tareas', puntajes: 'Puntajes', premios: 'Premios' }
 
   return (
     <div className="app">
@@ -158,14 +161,18 @@ function Hogar() {
         {pestana === 'mias' && <MisTareas datos={datos} perfil={perfil} ahora={ahora} irALista={() => setPestana('lista')} />}
         {pestana === 'lista' && <Lista datos={datos} perfil={perfil} editar={t => setHoja({ tipo: 'editar', tarea: t })} />}
         {pestana === 'puntajes' && <Puntajes datos={datos} ahora={ahora} />}
+        {pestana === 'premios' && <Premios datos={datos} perfil={perfil} ahora={ahora} editar={r => setHoja({ tipo: 'recompensa', r })} />}
       </main>
 
+      {pestana === 'premios' && datos.premios && (
+        <button className="fab" onClick={() => setHoja({ tipo: 'recompensa', r: null })}><Icono n="mas" /> Recompensa</button>
+      )}
       {pestana === 'lista' && (
         <button className="fab" onClick={() => setHoja({ tipo: 'editar', tarea: null })}><Icono n="mas" /> Nueva</button>
       )}
 
       <nav className="navegacion">
-        {([['mias', 'tareas', 'Mis tareas'], ['lista', 'lista', 'Tareas'], ['puntajes', 'trofeo', 'Puntajes']] as const).map(([id, ic, txt]) => (
+        {([['mias', 'tareas', 'Mis tareas'], ['lista', 'lista', 'Tareas'], ['puntajes', 'trofeo', 'Puntajes'], ['premios', 'regalo', 'Premios']] as const).map(([id, ic, txt]) => (
           <button key={id} className={pestana === id ? 'activa' : ''} onClick={() => setPestana(id)}>
             <span className="pildora"><Icono n={ic} />{id === 'mias' && avisos > 0 && <span className="insignia">{avisos}</span>}</span>
             <span>{txt}</span>
@@ -175,6 +182,7 @@ function Hogar() {
 
       {hoja?.tipo === 'editar' && <EditarTarea tarea={hoja.tarea} datos={datos} cerrar={() => setHoja(null)} />}
       {hoja?.tipo === 'excel' && <ImportarExcel cerrar={() => setHoja(null)} />}
+      {hoja?.tipo === 'recompensa' && <EditarRecompensa r={hoja.r} cerrar={() => setHoja(null)} />}
       {hoja?.tipo === 'perfil' && (
         <HojaInferior titulo="Perfil" cerrar={() => setHoja(null)}>
           <div className="lista-opciones">
@@ -183,6 +191,7 @@ function Hogar() {
                 <Avatar perfil={p} /> <span>{p.nombre}</span> {p.id === perfil.id && <Icono n="check" />}
               </button>
             ))}
+            <Avisos perfil={perfil} />
             <button className="opcion" onClick={() => setTema(tema === 'oscuro' ? 'claro' : 'oscuro')}>
               <Icono n={tema === 'oscuro' ? 'sol' : 'luna'} /> <span>{tema === 'oscuro' ? 'Usar tema claro' : 'Usar tema oscuro'}</span>
             </button>
@@ -289,6 +298,8 @@ function MisTareas({ datos, perfil, ahora, irALista }: { datos: Datos; perfil: P
         </div>
         <div className="hero-pie"><Icono n="reloj" /> Cierre en {restante(semana.fin.getTime() - ahora.getTime())} · {fmtDiaHora.format(semana.fin)}</div>
       </section>
+
+      <ResumenSemanal datos={datos} ahora={ahora} />
 
       {paraMi.length > 0 && (
         <section className="grupo">
@@ -610,6 +621,8 @@ function Puntajes({ datos, ahora }: { datos: Datos; ahora: Date }) {
         <Barra perfiles={datos.perfiles} tot={tot} />
       </section>
 
+      <Historial datos={datos} movs={movs} ahora={ahora} />
+
       <section className="grupo">
         <h2>Semanas cerradas</h2>
         {cerradas.length === 0 && <p className="secundario">Aún no hay semanas cerradas. La primera cierra el {fmtDiaHora.format(actual.fin)}.</p>}
@@ -641,13 +654,14 @@ function Barra({ perfiles, tot }: { perfiles: Perfil[]; tot: Map<number, number>
 function SemanaCerrada({ s, movs, datos, abierta, alternar }: { s: Semana; movs: Movimiento[]; datos: Datos; abierta: boolean; alternar: () => void }) {
   const tot = totalesSemana(movs, s)
   const g = ganador(datos.perfiles, tot)
+  const nNo = movs.filter(m => m.tipo === 'no_cumplida' && m.instante >= s.inicio && m.instante < s.fin).length
   const detalle = movs.filter(m => m.instante >= s.inicio && m.instante < s.fin).sort((a, b) => a.instante.getTime() - b.instante.getTime())
   return (
     <div className="semana">
       <button className="semana-cabeza" onClick={alternar}>
         <span className="tarea-texto">
           <span className="tarea-nombre">{fmtFecha.format(s.inicio)} – {fmtFecha.format(new Date(s.fin.getTime() - 1))}</span>
-          <span className="tarea-meta">{g ? `Ganó ${g.nombre}` : 'Empate'}</span>
+          <span className="tarea-meta">{g ? `Ganó ${g.nombre}` : 'Empate'}{nNo > 0 ? ` · ${nNo} no cumplida${nNo === 1 ? '' : 's'}` : ''}</span>
         </span>
         {datos.perfiles.map(p => (
           <span key={p.id} className={`semana-pts${g?.id === p.id ? ' gana' : ''}`}><Avatar perfil={p} /> {tot.get(p.id) ?? 0}</span>
@@ -670,5 +684,243 @@ function SemanaCerrada({ s, movs, datos, abierta, alternar }: { s: Semana; movs:
         </ul>
       )}
     </div>
+  )
+}
+
+/* ---------- Avisos push ---------- */
+
+function Avisos({ perfil }: { perfil: Perfil }) {
+  const [activo, setActivo] = useState<boolean | null>(null)
+  const [msg, setMsg] = useState<string | null>(null)
+  const [ocupado, setOcupado] = useState(false)
+  useEffect(() => { void suscripcionActual().then(s => setActivo(Boolean(s))) }, [])
+  if (!pushDisponible() || DEMO) return null
+  const alternar = async () => {
+    setOcupado(true)
+    const e = activo ? await desactivarAvisos() : await activarAvisos(perfil.id)
+    setOcupado(false)
+    setMsg(e)
+    if (!e) setActivo(!activo)
+  }
+  return (
+    <>
+      <button className="opcion" disabled={ocupado || activo === null} onClick={() => void alternar()}>
+        <Icono n="campana" />
+        <span>{activo ? 'Recordatorios activados en este teléfono' : 'Activar recordatorios en este teléfono'}</span>
+        {activo && <Icono n="check" />}
+      </button>
+      {msg && <p className="error">{msg}</p>}
+    </>
+  )
+}
+
+/* ---------- Resumen semanal ---------- */
+
+function noCumplidas(movs: Movimiento[], datos: Datos, perfilId: number, inicio: Date, fin: Date) {
+  const cuenta = new Map<string, number>()
+  for (const m of movs) {
+    if (m.tipo !== 'no_cumplida' || m.perfil_id !== perfilId || m.instante < inicio || m.instante >= fin) continue
+    const n = datos.tareas.find(t => t.id === m.tarea_id)?.nombre ?? '?'
+    cuenta.set(n, (cuenta.get(n) ?? 0) + 1)
+  }
+  return [...cuenta].map(([n, c]) => (c > 1 ? `${n} ×${c}` : n))
+}
+
+function ResumenSemanal({ datos, ahora }: { datos: Datos; ahora: Date }) {
+  const s = semanaAnterior(semanaDe(ahora))
+  const clave = s.inicio.toISOString()
+  const [visto, setVisto] = useState(() => localStorage.getItem('resumen-visto') === clave)
+  const movs = useMemo(() => movimientos(datos.tareas, datos.selecciones, datos.completadas, ahora), [datos, ahora])
+  const enSemana = movs.some(m => m.instante >= s.inicio && m.instante < s.fin)
+  if (visto || !enSemana || ahora.getTime() - s.fin.getTime() > 3 * 86400000) return null
+  const tot = totalesSemana(movs, s)
+  const g = ganador(datos.perfiles, tot)
+  const cerrar = () => { localStorage.setItem('resumen-visto', clave); setVisto(true) }
+  return (
+    <section className="resumen-semana">
+      <div className="resumen-cabeza">
+        <span className="resumen-titulo">{g ? `🏆 Ganó ${g.nombre}` : '🤝 Empate'} la semana del {fmtFecha.format(s.inicio)}</span>
+        <button className="icono-boton chico" aria-label="Cerrar resumen" onClick={cerrar}><Icono n="cerrar" /></button>
+      </div>
+      <div className="resumen-filas">
+        {datos.perfiles.map(p => {
+          const nc = noCumplidas(movs, datos, p.id, s.inicio, s.fin)
+          return (
+            <div key={p.id} className="resumen-fila">
+              <Avatar perfil={p} />
+              <span className="tarea-texto">
+                <span><strong>{tot.get(p.id) ?? 0} pts</strong> · {p.nombre}</span>
+                <span className="tarea-meta">{nc.length ? `Pendiente: ${nc.join(', ')}` : 'Sin pendientes'}</span>
+              </span>
+            </div>
+          )
+        })}
+      </div>
+    </section>
+  )
+}
+
+/* ---------- Premios ---------- */
+
+function Premios({ datos, perfil, ahora, editar }: { datos: Datos; perfil: Perfil; ahora: Date; editar: (r: Recompensa) => void }) {
+  const [error, setError] = useState<string | null>(null)
+  const [confirmar, setConfirmar] = useState<Recompensa | null>(null)
+  const movs = useMemo(() => movimientos(datos.tareas, datos.selecciones, datos.completadas, ahora), [datos, ahora])
+  if (!datos.premios) return <div className="vacio"><Icono n="regalo" /><p>Falta activar los premios en la base de datos (migración 003).</p></div>
+  const mio = saldo(movs, datos.canjes, perfil.id)
+  const otro = datos.perfiles.find(p => p.id !== perfil.id)!
+  const activas = datos.recompensas.filter(r => r.activa)
+
+  const canjear = async (r: Recompensa) => {
+    setConfirmar(null)
+    if (saldo(movs, datos.canjes, perfil.id) < r.puntos) return setError('No te alcanzan los puntos.')
+    const { error } = await supabase.from('canjes').insert({ recompensa_id: r.id, perfil_id: perfil.id, puntos: r.puntos })
+    setError(error?.message ?? null)
+    avisarCambio()
+  }
+  const anular = async (id: number) => {
+    const { error } = await supabase.from('canjes').delete().eq('id', id).eq('perfil_id', perfil.id)
+    setError(error?.message ?? null)
+    avisarCambio()
+  }
+
+  return (
+    <>
+      <section className="hero">
+        <div className="hero-fila">
+          <div>
+            <div className="hero-etiqueta">Tus puntos para canjear</div>
+            <div className="hero-numero">{mio}</div>
+          </div>
+          <div className="hero-rival">
+            <Avatar perfil={otro} />
+            <div><div className="hero-etiqueta">{otro.nombre}</div><strong>{saldo(movs, datos.canjes, otro.id)}</strong></div>
+          </div>
+        </div>
+        <div className="hero-pie">Todo lo ganado menos lo ya canjeado. Canjear no cambia los puntajes semanales.</div>
+      </section>
+
+      {activas.length === 0 && <div className="vacio"><Icono n="regalo" /><p>Aún no hay recompensas. Agrégalas con el botón “Recompensa”.</p></div>}
+
+      {activas.length > 0 && (
+        <section className="grupo">
+          <h2>Recompensas</h2>
+          <div className="tarjetas">
+            {activas.map(r => {
+              const pct = Math.max(0, Math.min(100, (mio / r.puntos) * 100))
+              const alcanza = mio >= r.puntos
+              return (
+                <div key={r.id} className="tarea premio">
+                  <button className="tarea-texto" onClick={() => editar(r)}>
+                    <span className="tarea-nombre">{r.nombre}</span>
+                    <span className="tarea-meta">{r.puntos} pts{alcanza ? '' : ` · te faltan ${r.puntos - Math.max(0, mio)}`}</span>
+                    <span className="progreso"><span style={{ width: `${pct}%` }} /></span>
+                  </button>
+                  <button className={`boton chico ${alcanza ? 'lleno' : 'contorno'}`} disabled={!alcanza} onClick={() => setConfirmar(r)}>Canjear</button>
+                </div>
+              )
+            })}
+          </div>
+        </section>
+      )}
+
+      {datos.canjes.length > 0 && (
+        <section className="grupo">
+          <h2>Canjes</h2>
+          <div className="tarjetas">
+            {datos.canjes.slice(0, 30).map(c => {
+              const p = datos.perfiles.find(x => x.id === c.perfil_id)!
+              return (
+                <div key={c.id} className="tarea compacta">
+                  <Avatar perfil={p} />
+                  <span className="tarea-texto">
+                    <span className="tarea-nombre">{datos.recompensas.find(r => r.id === c.recompensa_id)?.nombre ?? 'Recompensa'}</span>
+                    <span className="tarea-meta">{p.nombre} · {fmtCorta.format(new Date(c.creado_en))} · −{c.puntos} pts</span>
+                  </span>
+                  {c.perfil_id === perfil.id && ahora.getTime() - new Date(c.creado_en).getTime() < 86400000 && (
+                    <button className="boton texto chico" onClick={() => void anular(c.id)}>Anular</button>
+                  )}
+                </div>
+              )
+            })}
+          </div>
+        </section>
+      )}
+
+      {confirmar && (
+        <HojaInferior titulo="Canjear recompensa" cerrar={() => setConfirmar(null)}>
+          <p className="secundario">¿Canjear <b>{confirmar.nombre}</b> por <b>{confirmar.puntos} pts</b>? Te quedarán {mio - confirmar.puntos} pts. Puedes anularlo durante 24 horas.</p>
+          <button className="boton lleno ancho" onClick={() => void canjear(confirmar)}>Canjear</button>
+          <button className="boton texto ancho" onClick={() => setConfirmar(null)}>Cancelar</button>
+        </HojaInferior>
+      )}
+      {error && <p className="error flotante" onClick={() => setError(null)}>{error}</p>}
+    </>
+  )
+}
+
+function EditarRecompensa({ r, cerrar }: { r: Recompensa | null; cerrar: () => void }) {
+  const [nombre, setNombre] = useState(r?.nombre ?? '')
+  const [puntos, setPuntos] = useState(String(r?.puntos ?? ''))
+  const [error, setError] = useState<string | null>(null)
+  const guardar = async (e: FormEvent) => {
+    e.preventDefault()
+    const fila = { nombre: nombre.trim(), puntos: Number(puntos) }
+    const { error } = r ? await supabase.from('recompensas').update(fila).eq('id', r.id) : await supabase.from('recompensas').insert(fila)
+    if (error) return setError(error.code === '23505' ? 'Ya existe una recompensa con ese nombre.' : error.message)
+    avisarCambio(); cerrar()
+  }
+  const eliminar = async () => {
+    if (!r) return
+    const { error } = await supabase.from('recompensas').update({ activa: false }).eq('id', r.id)
+    if (error) return setError(error.message)
+    avisarCambio(); cerrar()
+  }
+  return (
+    <HojaInferior titulo={r ? 'Editar recompensa' : 'Nueva recompensa'} cerrar={cerrar}>
+      <form className="formulario" onSubmit={guardar}>
+        <Campo etiqueta="Recompensa"><input value={nombre} onChange={e => setNombre(e.target.value)} placeholder="Ej.: Elegir la película del viernes" required /></Campo>
+        <Campo etiqueta="Puntos necesarios"><input type="number" min={1} step={1} inputMode="numeric" value={puntos} onChange={e => setPuntos(e.target.value)} required /></Campo>
+        {error && <p className="error">{error}</p>}
+        <button type="submit" className="boton lleno ancho">Guardar</button>
+        {r && <button type="button" className="boton texto peligro ancho" onClick={() => void eliminar()}>Eliminar recompensa</button>}
+      </form>
+    </HojaInferior>
+  )
+}
+
+/* ---------- Gráficos de puntajes ---------- */
+
+const fmtMes = new Intl.DateTimeFormat('es-CL', { timeZone: ZONA, month: 'short' })
+
+function Historial({ datos, movs, ahora }: { datos: Datos; movs: Movimiento[]; ahora: Date }) {
+  const [vista, setVista] = useState<'semanas' | 'meses'>('semanas')
+  const grupos = useMemo(() => {
+    if (vista === 'semanas') {
+      const out = []
+      let s = semanaDe(ahora)
+      for (let i = 0; i < 8; i++) {
+        out.unshift({ etiqueta: fmtFecha.format(s.inicio), detalle: `Semana del ${fmtFecha.format(s.inicio)}`, valores: totalesSemana(movs, s), parcial: i === 0 })
+        s = semanaAnterior(s)
+      }
+      return out
+    }
+    return Array.from({ length: 6 }, (_, k) => {
+      const m = mesDe(ahora, k - 5)
+      const nombreMes = fmtMes.format(new Date(m.inicio.getTime() + 86400000))
+      return { etiqueta: nombreMes, detalle: nombreMes, valores: totalesEntre(movs, m.inicio, m.fin), parcial: k === 5 }
+    })
+  }, [vista, movs, ahora])
+  return (
+    <section className="grupo">
+      <h2>Historial</h2>
+      <div className="tarjeta-grafico">
+        <div className="segmentado chico">
+          <button className={vista === 'semanas' ? 'sel' : ''} onClick={() => setVista('semanas')}>Por semana</button>
+          <button className={vista === 'meses' ? 'sel' : ''} onClick={() => setVista('meses')}>Por mes</button>
+        </div>
+        <Grafico perfiles={datos.perfiles} grupos={grupos} />
+      </div>
+    </section>
   )
 }
