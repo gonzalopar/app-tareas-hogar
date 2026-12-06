@@ -19,8 +19,16 @@ export async function suscripcionActual() {
 /** Pide permiso, suscribe este teléfono y lo asocia al perfil. */
 export async function activarAvisos(perfilId: number): Promise<string | null> {
   if (!pushDisponible()) return 'Este navegador no admite notificaciones. Instala la app desde Chrome.'
-  const permiso = await Notification.requestPermission()
-  if (permiso !== 'granted') return 'No diste permiso para notificaciones. Puedes activarlo en los ajustes de Chrome para este sitio.'
+  // En Android, la primera vez el sistema pide el permiso de notificaciones para Chrome y la
+  // promesa puede resolverse antes de que el sitio quede autorizado: se vuelve a consultar el estado.
+  let permiso = Notification.permission
+  if (permiso !== 'granted') permiso = await Notification.requestPermission()
+  for (let i = 0; i < 6 && permiso !== 'granted'; i++) {
+    await new Promise(r => setTimeout(r, 500))
+    permiso = Notification.permission
+  }
+  if (permiso === 'default') return 'Android acaba de autorizar a Chrome. Toca otra vez “Activar recordatorios” para terminar.'
+  if (permiso !== 'granted') return 'Las notificaciones están bloqueadas para esta app. Mantén presionado el ícono de la app → Información de la app → Notificaciones → Permitir, y vuelve a intentarlo.'
   const reg = await navigator.serviceWorker.ready
   const sub = (await reg.pushManager.getSubscription())
     ?? await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: bytes(VAPID_PUBLICA) })
