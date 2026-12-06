@@ -1004,23 +1004,18 @@ function DiasSemana({ t, datos, ahora, perfilId }: { t: Tarea; datos: Datos; aho
 
 /* ---------- Tarjeta de una tarea propia, con su descripción ---------- */
 
-/** Variante de presentación de la descripción (vista previa para elegir; solo en demo). */
-const VARIANTE = (DEMO && new URLSearchParams(location.search).get('variante')) || 'b'
-
 function TarjetaMia({ t, hecha, bloqueada, alternar, meta, aviso, extra, deshacer }: {
   t: Tarea; hecha: boolean; bloqueada: boolean; alternar: () => void; meta: string; aviso: boolean; extra: ReactNode; deshacer?: () => void
 }) {
-  const [abierta, setAbierta] = useState(VARIANTE === 'b' && t.id === 3)
-  const [hoja, setHoja] = useState(VARIANTE === 'c' && t.id === 3)
+  const [abierta, setAbierta] = useState(false)
   const desc = t.descripcion?.trim()
   return (
     <div className={`tarea mia${hecha ? ' hecha' : ''}`}>
       <button className="check" aria-label={hecha ? 'Desmarcar' : 'Marcar como hecha'} disabled={bloqueada} onClick={alternar}><Icono n="check" /></button>
       <div className="tarea-texto">
-        <button className="tarea-texto" onClick={() => (VARIANTE === 'c' ? setHoja(true) : VARIANTE === 'b' ? setAbierta(!abierta) : alternar())}>
+        <button className="tarea-texto" onClick={() => (desc ? setAbierta(!abierta) : alternar())} aria-expanded={desc ? abierta : undefined}>
           <span className="tarea-nombre">{t.nombre}</span>
-          {VARIANTE === 'a' && desc && <span className="descripcion recortada">{desc}</span>}
-          {VARIANTE === 'b' && desc && abierta && <span className="descripcion">{desc}</span>}
+          {desc && abierta && <span className="descripcion">{desc}</span>}
           <span className={`tarea-meta${aviso ? ' aviso' : ''}`}>{meta}</span>
         </button>
         {extra}
@@ -1028,16 +1023,8 @@ function TarjetaMia({ t, hecha, bloqueada, alternar, meta, aviso, extra, deshace
       <span className="lado">
         <span className="chip-puntos">+{t.puntos}<small>{chipPer[t.periodicidad]}</small></span>
         {deshacer && <button className="boton texto chico" onClick={deshacer}>−1</button>}
-        {VARIANTE === 'b' && desc && <span className={`flecha${abierta ? ' abierta' : ''}`}><Icono n="abajo" /></span>}
-        {VARIANTE === 'c' && desc && <span className="info">i</span>}
+        {desc && <button className={`flecha${abierta ? ' abierta' : ''}`} aria-label={abierta ? 'Ocultar descripción' : 'Ver descripción'} onClick={() => setAbierta(!abierta)}><Icono n="abajo" /></button>}
       </span>
-      {hoja && (
-        <HojaInferior titulo={t.nombre} cerrar={() => setHoja(false)}>
-          <p className="secundario">{etiquetaPer[t.periodicidad]} · {t.puntos} pts</p>
-          <p className="descripcion grande">{desc}</p>
-          <button className="boton lleno ancho" onClick={() => { alternar(); setHoja(false) }}>{hecha ? 'Desmarcar' : 'Marcar como hecha'}</button>
-        </HojaInferior>
-      )}
     </div>
   )
 }
