@@ -18,6 +18,8 @@ const fmtFecha = new Intl.DateTimeFormat('es-CL', { timeZone: ZONA, day: 'numeri
 const fmtCorta = new Intl.DateTimeFormat('es-CL', { timeZone: ZONA, weekday: 'short', day: 'numeric', month: 'short' })
 
 const etiquetaPer: Record<Periodicidad, string> = { diario: 'Diaria', semanal: 'Semanal', mensual: 'Mensual' }
+const cuando: Record<Periodicidad, string> = { diario: 'hoy', semanal: 'esta semana', mensual: 'este mes' }
+const porPeriodo: Record<Periodicidad, string> = { diario: 'por día', semanal: 'por semana', mensual: 'por mes' }
 const tituloGrupo: Record<Periodicidad, string> = { diario: 'Hoy', semanal: 'Esta semana', mensual: 'Este mes' }
 
 /** "2 d 5 h", "5 h 12 min", "12 min". */
@@ -159,7 +161,7 @@ function Hogar() {
 
       <main className="contenido">
         {pestana === 'mias' && <MisTareas datos={datos} perfil={perfil} ahora={ahora} irALista={() => setPestana('lista')} />}
-        {pestana === 'lista' && <Lista datos={datos} perfil={perfil} editar={t => setHoja({ tipo: 'editar', tarea: t })} />}
+        {pestana === 'lista' && <Lista datos={datos} perfil={perfil} ahora={ahora} editar={t => setHoja({ tipo: 'editar', tarea: t })} />}
         {pestana === 'puntajes' && <Puntajes datos={datos} ahora={ahora} />}
         {pestana === 'premios' && <Premios datos={datos} perfil={perfil} ahora={ahora} editar={r => setHoja({ tipo: 'recompensa', r })} />}
       </main>
@@ -358,7 +360,7 @@ function MisTareas({ datos, perfil, ahora, irALista }: { datos: Datos; perfil: P
                           <span className="tarea-nombre">{t.nombre}</span>
                           <span className={`tarea-meta${!c && sol?.estado === 'pendiente' ? ' aviso' : ''}`}>{meta}</span>
                         </span>
-                        <span className="chip-puntos">+{t.puntos}</span>
+                        <span className="chip-puntos">+{t.puntos}<small>{porPeriodo[t.periodicidad].replace('por ', '/')}</small></span>
                       </button>
                     )
                   })}
@@ -410,7 +412,7 @@ function MisTareas({ datos, perfil, ahora, irALista }: { datos: Datos; perfil: P
 
 type Filtro = 'todas' | 'libres' | 'mias'
 
-function Lista({ datos, perfil, editar }: { datos: Datos; perfil: Perfil; editar: (t: Tarea) => void }) {
+function Lista({ datos, perfil, ahora, editar }: { datos: Datos; perfil: Perfil; ahora: Date; editar: (t: Tarea) => void }) {
   const [filtro, setFiltro] = useState<Filtro>('todas')
   const [error, setError] = useState<string | null>(null)
   const vigente = (tareaId: number) => datos.selecciones.find(s => s.tarea_id === tareaId && s.hasta === null)
@@ -418,6 +420,14 @@ function Lista({ datos, perfil, editar }: { datos: Datos; perfil: Perfil; editar
   const tomar = async (t: Tarea) => {
     const { error } = await supabase.from('selecciones').insert({ perfil_id: perfil.id, tarea_id: t.id })
     setError(error ? (error.code === '23505' ? 'Otro perfil ya tomó esa tarea.' : error.message) : null)
+    avisarCambio()
+  }
+  const alternar = async (t: Tarea, hecha: boolean) => {
+    const periodo = periodoDe(t.periodicidad, new Date()).clave
+    const { error } = hecha
+      ? await supabase.from('completadas').delete().match({ tarea_id: t.id, perfil_id: perfil.id, periodo })
+      : await supabase.from('completadas').insert({ tarea_id: t.id, perfil_id: perfil.id, puntos: t.puntos, periodo })
+    setError(error ? (error.code === '23505' ? 'Esa tarea ya fue completada en este período.' : error.message) : null)
     avisarCambio()
   }
   const soltar = async (selId: number) => {
@@ -440,7 +450,7 @@ function Lista({ datos, perfil, editar }: { datos: Datos; perfil: Perfil; editar
           return (
             <div key={p.id} className="carga-item">
               <Avatar perfil={p} />
-              <div><strong>{cargaSemanal(ts)}</strong> pts/sem<div className="tarea-meta">{ts.length} tareas</div></div>
+              <div><strong>{ts.filter(t => completadaEnPeriodoActual(t, datos.completadas, ahora)).length}/{ts.length}</strong> al día<div className="tarea-meta">{ts.length} tarea{ts.length === 1 ? '' : 's'}</div></div>
             </div>
           )
         })}
@@ -468,11 +478,17 @@ function Lista({ datos, perfil, editar }: { datos: Datos; perfil: Perfil; editar
               {ts.map(t => {
                 const s = vigente(t.id)
                 const dueno = s && datos.perfiles.find(p => p.id === s.perfil_id)
+                const c = completadaEnPeriodoActual(t, datos.completadas, ahora)
+                const mia = s?.perfil_id === perfil.id
+                const estado = !s ? 'Libre' : c ? `${dueno?.nombre} · ✓ hecha ${cuando[t.periodicidad]}` : `${dueno?.nombre} · pendiente ${cuando[t.periodicidad]}`
                 return (
-                  <div key={t.id} className="tarea">
+                  <div key={t.id} className={`tarea${c ? ' hecha' : ''}${s ? '' : ' libre'}`}>
+                    {mia && (
+                      <button className="check" aria-label={c ? 'Desmarcar' : 'Marcar como hecha'} disabled={Boolean(c) && c?.perfil_id !== perfil.id} onClick={() => void alternar(t, Boolean(c))}><Icono n="check" /></button>
+                    )}
                     <button className="tarea-texto" onClick={() => editar(t)}>
                       <span className="tarea-nombre">{t.nombre}</span>
-                      <span className="tarea-meta">{t.puntos} {t.puntos === 1 ? 'pt' : 'pts'} · {dueno ? dueno.nombre : 'Libre'}</span>
+                      <span className="tarea-meta">{t.puntos} {t.puntos === 1 ? 'pt' : 'pts'} {porPeriodo[t.periodicidad]} · {estado}</span>
                     </button>
                     {!s && <button className="boton tonal chico" onClick={() => void tomar(t)}>Tomar</button>}
                     {s && dueno && s.perfil_id === perfil.id && <button className="boton contorno chico" onClick={() => void soltar(s.id)}>Soltar</button>}
@@ -489,11 +505,6 @@ function Lista({ datos, perfil, editar }: { datos: Datos; perfil: Perfil; editar
   )
 }
 
-/** Puntos semanales aproximados de un conjunto de tareas (diaria ×7, mensual ÷4,35). */
-function cargaSemanal(ts: Tarea[]) {
-  const f: Record<Periodicidad, number> = { diario: 7, semanal: 1, mensual: 7 / 30.44 }
-  return Math.round(ts.reduce((s, t) => s + t.puntos * f[t.periodicidad], 0))
-}
 
 function HojaInferior({ titulo, cerrar, children }: { titulo: string; cerrar: () => void; children: ReactNode }) {
   return (

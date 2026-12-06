@@ -204,3 +204,10 @@ html[data-tema='oscuro'] .hero { background: var(--contenedor); color: var(--sob
 .grupo-barras .zona-toque { fill: transparent; }
 .grupo-barras.sel .zona-toque { fill: var(--superficie2); opacity: .6; }
 .grupo-barras.parcial .serie { opacity: .55; }
+
+/* ---------- Estado visible en la lista ---------- */
+.tarea.hecha { background: color-mix(in srgb, var(--verde) 16%, var(--superficie)); }
+.tarea.hecha .check { background: var(--verde); border-color: var(--verde); color: var(--superficie); }
+.tarea.libre { border: 1px dashed var(--contorno); box-shadow: none; }
+.chip-puntos small { font-size: 11px; font-weight: 500; opacity: .8; margin-left: 1px; }
+.tarea.hecha .tarea-nombre { text-decoration: none; }
