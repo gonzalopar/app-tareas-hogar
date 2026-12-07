@@ -10,12 +10,50 @@ permissions:
   pages: write
   id-token: write
 
+# No cancelar una publicación en curso: podría cortar una migración a la mitad.
 concurrency:
   group: pages
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
+  # Aplica en Supabase los cambios de base de datos (supabase/migrations) y, si cambió,
+  # la función de avisos. Va antes de publicar la app para que la app nueva nunca
+  # quede apuntando a tablas o columnas que todavía no existen.
+  base-de-datos:
+    runs-on: ubuntu-latest
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+      SUPABASE_PROJECT_REF: nttnewoqxgnquxeswuzo  # público: es parte de la URL de la app
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: supabase/setup-cli@v3
+        with:
+          version: 3.5.0
+      - name: Conectar con el proyecto
+        run: supabase link --project-ref "$SUPABASE_PROJECT_REF" --yes
+      - name: Marcar como aplicadas las migraciones que se corrieron a mano (solo la primera vez)
+        run: |
+          pendientes=$(supabase db push --remote --dry-run --yes 2>&1)
+          echo "$pendientes"
+          if echo "$pendientes" | grep -q 20260101000001; then
+            supabase migration repair --remote --yes --status applied \
+              20260101000001 20260101000002 20260101000003 20260101000004 20260101000005
+          fi
+      - name: Aplicar migraciones nuevas
+        run: supabase db push --remote --yes
+      - name: Publicar la función de avisos si cambió
+        if: github.event_name == 'push'
+        run: |
+          if git diff --quiet "${{ github.event.before }}" HEAD -- supabase/functions 2>/dev/null; then
+            echo "La función avisos no cambió."
+          else
+            supabase functions deploy avisos --use-api --no-verify-jwt --yes
+          fi
   build:
+    needs: base-de-datos
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

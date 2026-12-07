@@ -1,5 +1,4 @@
 -- Migración 002: transferencia de tareas entre perfiles.
--- Ejecutar una vez en Supabase > SQL Editor (después de schema.sql).
 
 -- Una ocurrencia de una tarea (tarea + período) se completa una sola vez, la haga quien la haga.
 alter table completadas drop constraint if exists completadas_perfil_id_tarea_id_periodo_key;

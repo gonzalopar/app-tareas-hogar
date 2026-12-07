@@ -17,16 +17,24 @@ App web instalable (PWA) para repartir las tareas de la casa entre dos perfiles,
 
 ## Puesta en marcha
 
-1. **Supabase**: crear un proyecto gratuito. En *SQL Editor* ejecutar `supabase/schema.sql` y luego, en orden, `supabase/migracion-002-transferencias.sql` y `supabase/migracion-003-premios-y-avisos.sql`.
+1. **Supabase**: crear un proyecto gratuito. Las tablas se crean solas: ver *Cambios de base de datos* más abajo.
 2. En *Authentication → Users → Add user* crear la cuenta compartida del hogar (correo y contraseña).
 3. En *Authentication → Sign In / Providers* desactivar **Allow new users to sign up** para que nadie más pueda crear cuentas.
 4. En *Settings → API Keys* copiar la URL del proyecto y la **publishable key**.
 5. Poner la URL y la publishable key en `.env.production`. **GitHub**: en *Settings → Pages* elegir *Source: GitHub Actions*.
 6. Abrir la URL publicada en Chrome de cada Android y usar *Agregar a pantalla principal / Instalar app*.
 
+## Cambios de base de datos (automáticos)
+
+Los cambios de base de datos viven en `supabase/migrations/`, un archivo `.sql` por cambio, con nombre `AAAAMMDDHHMMSS_descripcion.sql`. Al publicar en `main`, el flujo *Publicar en GitHub Pages* primero aplica en Supabase las migraciones que falten (`supabase db push`), cada una una sola vez, y recién después publica la app. Si una migración falla, la app no se publica.
+
+Secretos del repositorio (*Settings → Secrets and variables → Actions*): `SUPABASE_ACCESS_TOKEN` (Supabase → *Account → Access Tokens*) y `SUPABASE_DB_PASSWORD` (contraseña de la base de datos). El identificador del proyecto está en el flujo.
+
+Las migraciones `20260101000001` a `20260101000005` se aplicaron a mano en el SQL Editor; el flujo las marca como aplicadas la primera vez sin volver a ejecutarlas.
+
 ## Función de avisos (Supabase Edge Functions)
 
-`supabase/functions/avisos/fuente.ts` se empaqueta con `npm run funcion` en `index.ts` (un solo archivo). Se despliega pegándolo en el editor de Edge Functions con el nombre `avisos` y la verificación JWT desactivada (se protege con el encabezado `x-cron-secret`). Secretos de la función: `VAPID_KEYS` (JSON con las claves JWK) y `CRON_SECRET`. La clave pública VAPID está en `src/lib/push.ts`. La programación se hace con `pg_cron` + `pg_net` cada 15 minutos.
+`supabase/functions/avisos/fuente.ts` se empaqueta con `npm run funcion` en `index.ts` (un solo archivo). Se despliega sola al publicar en `main` cuando cambia algo en `supabase/functions/` (nombre `avisos`, verificación JWT desactivada; se protege con el encabezado `x-cron-secret`). Secretos de la función: `VAPID_KEYS` (JSON con las claves JWK) y `CRON_SECRET`. La clave pública VAPID está en `src/lib/push.ts`. La programación se hace con `pg_cron` + `pg_net` cada 15 minutos.
 
 ## Desarrollo
 
