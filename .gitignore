@@ -22,3 +22,7 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Supabase CLI (archivos locales de conexión)
+supabase/.temp
+supabase/.branches

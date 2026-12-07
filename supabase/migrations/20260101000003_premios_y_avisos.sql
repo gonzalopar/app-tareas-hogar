@@ -1,5 +1,4 @@
 -- Migración 003: premios (recompensas y canjes) y avisos push.
--- Ejecutar una vez en Supabase > SQL Editor (después de la 002).
 
 -- Recompensas que se pueden canjear con puntos acumulados.
 create table recompensas (
