@@ -410,7 +410,7 @@ function MisTareas({ datos, perfil, ahora, irALista }: { datos: Datos; perfil: P
               </section>
             )
           })}
-          <p className="nota">Las diarias suman por cada día marcado (puedes marcar días anteriores de esta semana). Las demás restan si vencen sin hacerse.</p>
+          <p className="nota">Las diarias suman por cada día marcado (puedes marcar días anteriores de esta semana). Las demás suman si se hacen dentro de su período; si vencen sin hacerse no suman, pero tampoco restan.</p>
         </>
       )}
 

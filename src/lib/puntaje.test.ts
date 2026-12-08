@@ -45,13 +45,13 @@ test('diarias: suman los días hechos y los no hechos no restan', () => {
   assert.equal(tot.get(1), 2 + 2) // el día 2 sin hacer no resta
 })
 
-test('selección liberada deja de restar', () => {
+test('selección liberada deja de generar no cumplidas', () => {
   const sel: Seleccion[] = [{ id: 1, perfil_id: 2, tarea_id: 2, desde: '2026-11-20T12:00:00Z', hasta: '2026-12-03T12:00:00Z' }]
   const ahora = new Date('2026-12-20T12:00:00Z')
   const movs = movimientos(tareas, sel, [], ahora)
   // Semanas que vencieron mientras estaba tomada: cierre 23-nov y 30-nov (lunes 01:00 UTC)
   assert.equal(movs.length, 2)
-  assert.ok(movs.every(m => m.puntos === -5))
+  assert.ok(movs.every(m => m.tipo === 'no_cumplida' && m.puntos === 0))
   assert.equal(semanasCerradas(movs, ahora).length >= 2, true)
 })
 
@@ -123,4 +123,16 @@ test('ajustes: la resta cuenta al crearse; la suma solo si fue aprobada, en la s
   assert.equal(totalesSemana(movs, semanaDe(new Date('2026-03-03T12:00:00Z'))).get(1), -3)
   assert.equal(totalesSemana(movs, semanaDe(new Date('2026-03-10T12:00:00Z'))).get(1), 7)
   assert.equal(saldo(movs, [], 1), 4)
+})
+
+test('no cumplir una tarea no resta: queda en 0 y no baja el puntaje ni el saldo', () => {
+  const sel: Seleccion[] = [{ id: 1, perfil_id: 1, tarea_id: 2, desde: '2026-11-30T12:00:00Z', hasta: null }]
+  const ahora = new Date('2026-12-08T12:00:00Z') // la semana del 30-nov ya cerró sin completar "Aspirar"
+  const movs = movimientos(tareas, sel, [], ahora)
+  const nc = movs.filter(m => m.tipo === 'no_cumplida')
+  assert.equal(nc.length, 1)
+  assert.equal(nc[0].puntos, 0)
+  assert.equal(totalesSemana(movs, semanaDe(new Date('2026-12-03T12:00:00Z'))).get(1), 0)
+  assert.equal(saldo(movs, [], 1), 0)
+  assert.ok(movs.every(m => m.puntos >= 0))
 })

@@ -578,7 +578,19 @@ function periodosQueVencen(p, desde, hasta) {
 }
 
 // src/lib/puntaje.ts
-function movimientos(tareas, selecciones, completadas, ahora) {
+function movimientosAjustes(ajustes, ahora) {
+  const out = [];
+  for (const a of ajustes) {
+    const cuenta = a.tipo === "resta" ? a.estado === "aplicada" : a.estado === "aprobada";
+    const cuando = a.tipo === "resta" ? a.creado_en : a.resuelto_en;
+    if (!cuenta || !cuando) continue;
+    const instante = new Date(cuando);
+    if (instante.getTime() > ahora.getTime()) continue;
+    out.push({ perfil_id: a.perfil_id, tarea_id: 0, puntos: a.tipo === "resta" ? -a.puntos : a.puntos, instante, tipo: "ajuste", periodo: `a:${a.id}`, motivo: a.motivo });
+  }
+  return out;
+}
+function movimientos(tareas, selecciones, completadas, ahora, ajustes = []) {
   const porId = new Map(tareas.map((t) => [t.id, t]));
   const hechas = new Set(completadas.map((c) => `${c.tarea_id}|${c.periodo}`));
   const out = completadas.map((c) => ({
@@ -599,14 +611,15 @@ function movimientos(tareas, selecciones, completadas, ahora) {
       out.push({
         perfil_id: s.perfil_id,
         tarea_id: t.id,
-        puntos: -t.puntos,
+        puntos: 0,
+        // no cumplir no resta
         instante: new Date(per.fin.getTime() - 1),
         tipo: "no_cumplida",
         periodo: per.clave
       });
     }
   }
-  return out;
+  return out.concat(movimientosAjustes(ajustes, ahora));
 }
 function totalesSemana(movs, semana) {
   const tot = /* @__PURE__ */ new Map();
@@ -691,8 +704,7 @@ Deno.serve(async (req) => {
     if (nuevas.length === 0) continue;
     const titulo = nuevas.length === 1 ? `\u23F0 ${nuevas[0].t.nombre} vence pronto` : `\u23F0 ${nuevas.length} tareas vencen pronto`;
     const cuerpo = nuevas.map((x) => `${x.t.nombre} (+${x.t.puntos}) hasta las ${fmtHora.format(new Date(x.fin.getTime() - 6e4))}`).join("\n");
-    const restan = nuevas.some((x) => x.t.periodicidad !== "diario");
-    await enviar(p.id, titulo, cuerpo + (restan ? "\nSi no la completas, resta sus puntos." : ""), `recordatorio-${p.id}`);
+    await enviar(p.id, titulo, cuerpo, `recordatorio-${p.id}`);
   }
   const cerrada = semanaAnterior(semanaDe(ahora));
   if (ahora.getTime() - cerrada.fin.getTime() < 6 * 36e5 && await marcar(`s|${cerrada.inicio.toISOString()}`)) {
