@@ -7,9 +7,9 @@ App web instalable (PWA) para repartir las tareas de la casa entre dos perfiles,
 - Las tareas tienen **periodicidad** (`diario`, `semanal`, `mensual`) y **puntos**.
 - Cada perfil **toma** las tareas que quiera. Una tarea tomada queda bloqueada para el otro perfil hasta que se suelte.
 - **Completa** se puede pulsar una vez por período: día calendario, semana (domingo 22:00 a domingo 22:00) o mes calendario, siempre en hora de Chile (`America/Santiago`).
-- Una tarea tomada que llega al fin de su período sin completarse **resta** sus puntos. La resta se carga en la semana en que vence el período.
-- **Transferencias**: en Mis tareas se ven las tareas del otro perfil. Si hiciste una que no es tuya, presiona *Lo hice yo*; el otro perfil recibe una solicitud y, si la aprueba, los puntos de esa ocurrencia pasan a quien la hizo y al dueño no se le resta.
-- **Premios**: recompensas con un costo en puntos. El saldo canjeable es todo lo ganado (menos lo restado) menos lo ya canjeado; canjear no altera los puntajes semanales. Un canje se puede anular durante 24 h.
+- Una tarea tomada que llega al fin de su período sin completarse **no suma**, pero tampoco resta: queda como *no cumplida* con 0 puntos en la semana en que vence el período. El puntaje por tarea nunca baja de 0; solo un ajuste manual "Quitarme" puede restar.
+- **Transferencias**: en Mis tareas se ven las tareas del otro perfil. Si hiciste una que no es tuya, presiona *Lo hice yo*; el otro perfil recibe una solicitud y, si la aprueba, los puntos de esa ocurrencia pasan a quien la hizo y al dueño no le queda como no cumplida.
+- **Premios**: recompensas con un costo en puntos. El saldo canjeable es todo lo ganado (menos las restas manuales) menos lo ya canjeado; canjear no altera los puntajes semanales. Un canje se puede anular durante 24 h.
 - **Historial**: gráfico de puntos por semana (últimas 8) y por mes (últimos 6).
 - **Recordatorios push** (función `avisos`, cada 15 min): tarea diaria sin completar a las 20:00, semanal el domingo a las 18:00, mensual el último día a las 10:00. **Resumen** el domingo a las 22:00 con el ganador y lo no cumplido; también aparece en la app hasta 3 días después del cierre.
 - La semana **cierra los domingos a las 22:00** hora de Chile. El historial de semanas cerradas queda en la pestaña Puntajes.

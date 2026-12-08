@@ -25,7 +25,7 @@ export interface Ajuste {
 export interface Movimiento {
   perfil_id: number
   tarea_id: number // 0 en los ajustes manuales
-  puntos: number // positivo = completada o suma aprobada, negativo = no cumplida o resta
+  puntos: number // positivo = completada o suma aprobada; 0 = no cumplida; negativo = solo una resta manual
   instante: Date // momento que define la semana a la que se carga
   tipo: 'completada' | 'no_cumplida' | 'ajuste'
   periodo: string
@@ -48,7 +48,8 @@ export function movimientosAjustes(ajustes: Ajuste[], ahora: Date): Movimiento[]
 
 /**
  * Todos los movimientos de puntaje hasta `ahora`.
- * Una tarea seleccionada (no diaria) que llega al fin de su período sin completarse resta sus puntos actuales.
+ * Una tarea seleccionada (no diaria) que llega al fin de su período sin completarse queda registrada como
+ * "no cumplida" con 0 puntos: no cumplir no resta, solo no suma.
  * Un período se evalúa si la selección estaba vigente al terminar ese período.
  */
 export function movimientos(tareas: Tarea[], selecciones: Seleccion[], completadas: Completada[], ahora: Date, ajustes: Ajuste[] = []): Movimiento[] {
@@ -62,14 +63,14 @@ export function movimientos(tareas: Tarea[], selecciones: Seleccion[], completad
   }))
   for (const s of selecciones) {
     const t = porId.get(s.tarea_id)
-    // Las tareas diarias no restan: un día sin hacer solo no suma.
+    // Las diarias no se listan como no cumplidas: un día sin hacer simplemente no suma.
     if (!t || t.periodicidad === 'diario') continue
     const desde = new Date(s.desde)
     const hasta = s.hasta ? new Date(Math.min(new Date(s.hasta).getTime(), ahora.getTime())) : ahora
     for (const per of periodosQueVencen(t.periodicidad, desde, hasta)) {
       if (hechas.has(`${t.id}|${per.clave}`)) continue
       out.push({
-        perfil_id: s.perfil_id, tarea_id: t.id, puntos: -t.puntos,
+        perfil_id: s.perfil_id, tarea_id: t.id, puntos: 0, // no cumplir no resta
         instante: new Date(per.fin.getTime() - 1), tipo: 'no_cumplida', periodo: per.clave,
       })
     }
@@ -108,7 +109,7 @@ export function completadaEnPeriodoActual(t: Tarea, completadas: Completada[], a
   return completadas.find(c => c.tarea_id === t.id && c.periodo === clave)
 }
 
-/** Saldo canjeable: todos los puntos ganados (y restados) hasta ahora, menos lo ya canjeado. */
+/** Saldo canjeable: todos los puntos ganados (menos las restas manuales) hasta ahora, menos lo ya canjeado. */
 export function saldo(movs: Movimiento[], canjes: Canje[], perfilId: number): number {
   const ganado = movs.filter(m => m.perfil_id === perfilId).reduce((s, m) => s + m.puntos, 0)
   const gastado = canjes.filter(c => c.perfil_id === perfilId).reduce((s, c) => s + c.puntos, 0)

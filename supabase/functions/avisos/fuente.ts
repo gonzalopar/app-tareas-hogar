@@ -93,8 +93,7 @@ Deno.serve(async req => {
     if (nuevas.length === 0) continue
     const titulo = nuevas.length === 1 ? `⏰ ${nuevas[0].t.nombre} vence pronto` : `⏰ ${nuevas.length} tareas vencen pronto`
     const cuerpo = nuevas.map(x => `${x.t.nombre} (+${x.t.puntos}) hasta las ${fmtHora.format(new Date(x.fin.getTime() - 60000))}`).join('\n')
-    const restan = nuevas.some(x => x.t.periodicidad !== 'diario')
-    await enviar(p.id, titulo, cuerpo + (restan ? '\nSi no la completas, resta sus puntos.' : ''), `recordatorio-${p.id}`)
+    await enviar(p.id, titulo, cuerpo, `recordatorio-${p.id}`)
   }
 
   // 2) Resumen del cierre semanal (domingo 22:00), dentro de las 6 h siguientes.
