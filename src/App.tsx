@@ -904,17 +904,7 @@ function Puntajes({ datos, perfil, ahora, ajustar }: { datos: Datos; perfil: Per
     <>
       <section className="marcador-grande">
         <div className="hero-etiqueta">Semana en curso · cierre en {restante(actual.fin.getTime() - ahora.getTime())}</div>
-        <div className="versus">
-          {datos.perfiles.map((p, i) => (
-            <div key={p.id} className="versus-lado">
-              <Avatar perfil={p} grande />
-              <div className="versus-nombre">{p.nombre}</div>
-              <div className="versus-puntos">{tot.get(p.id) ?? 0}</div>
-              <div className="tarea-meta">{victorias.get(p.id) ?? 0} semanas ganadas</div>
-              {i === 0 && <span className="vs">vs</span>}
-            </div>
-          ))}
-        </div>
+        <Arena perfiles={datos.perfiles} tot={tot} victorias={victorias} />
         <Barra perfiles={datos.perfiles} tot={tot} />
       </section>
 
@@ -934,6 +924,38 @@ function Puntajes({ datos, perfil, ahora, ajustar }: { datos: Datos; perfil: Per
         </div>
       </section>
     </>
+  )
+}
+
+/** Avatares en pixel art de cada perfil (perfil 1 a la izquierda, perfil 2 a la derecha, mirándose). */
+const SPRITES: Record<number, string> = { 1: 'avatares/guerrero.png', 2: 'avatares/druida.png' }
+
+function Arena({ perfiles, tot, victorias }: { perfiles: Perfil[]; tot: Map<number, number>; victorias: Map<number, number> }) {
+  const [a, b] = perfiles
+  const va = tot.get(a.id) ?? 0, vb = tot.get(b.id) ?? 0
+  const estado = (p: Perfil) => va === vb ? 'empate' : (p.id === a.id) === (va > vb) ? 'gana' : 'pierde'
+  return (
+    <div className="arena">
+      <div className="arena-escena">
+        {[a, b].map((p, i) => (
+          <div key={p.id} className={`luchador l${i} ${estado(p)}`}>
+            {estado(p) === 'gana' && <span className="corona" aria-hidden="true">👑</span>}
+            <img src={SPRITES[p.id]} alt={p.nombre} className="sprite" />
+          </div>
+        ))}
+        <span className="arena-vs">VS</span>
+        <div className="arena-suelo" />
+      </div>
+      <div className="arena-marcador">
+        {[a, b].map(p => (
+          <div key={p.id} className={`arena-lado ${estado(p)}`}>
+            <div className="versus-nombre">{p.nombre}</div>
+            <div className="versus-puntos">{tot.get(p.id) ?? 0}</div>
+            <div className="tarea-meta">{victorias.get(p.id) ?? 0} semanas ganadas</div>
+          </div>
+        ))}
+      </div>
+    </div>
   )
 }
 
