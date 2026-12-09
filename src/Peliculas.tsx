@@ -5,6 +5,7 @@ import { anguloPara, azar, elegidaActual, enRuleta, type Pelicula } from './lib/
 import { ZONA } from './lib/semana.ts'
 import { Avatar } from './Avatar.tsx'
 import { Icono } from './Icono.tsx'
+import { campana, clic, guardarSonido, prepararAudio, sonidoActivo } from './lib/sonido.ts'
 
 const fmtFecha = new Intl.DateTimeFormat('es-CL', { timeZone: ZONA, day: 'numeric', month: 'short' })
 const GIRO_MS = 5200
@@ -47,12 +48,43 @@ export function Peliculas({ pelis, perfil, perfiles }: { pelis: ReturnType<typeo
   }, [clave, indice, n])
   useEffect(() => {
     if (!giro.animar) return
-    const t = setTimeout(() => { setGiro(g => ({ ...g, animar: false })); navigator.vibrate?.([30, 60, 30]) }, GIRO_MS)
+    const t = setTimeout(() => { setGiro(g => ({ ...g, animar: false })); campana(); navigator.vibrate?.([30, 60, 30]) }, GIRO_MS)
     return () => clearTimeout(t)
   }, [giro])
+  // Mientras gira, un clic cada vez que un borde entre porciones pasa bajo el puntero.
+  const disco = useRef<SVGGElement>(null)
+  useEffect(() => {
+    if (!giro.animar || n < 2) return
+    const porcion = 360 / n
+    let previo: number | null = null
+    let acumulado = 0
+    let cuadro = 0
+    const mirar = () => {
+      const el = disco.current
+      const m = el ? getComputedStyle(el).transform : 'none'
+      const v = m.startsWith('matrix(') ? m.slice(7, -1).split(',').map(Number) : null
+      if (v) {
+        const ang = (Math.atan2(v[1], v[0]) * 180) / Math.PI
+        if (previo !== null) {
+          let d = ang - previo
+          if (d < -180) d += 360
+          if (d > 180) d -= 360
+          const antes = Math.floor(acumulado / porcion)
+          acumulado += d
+          if (Math.floor(acumulado / porcion) !== antes) clic()
+        } else acumulado = ang
+        previo = ang
+      }
+      cuadro = requestAnimationFrame(mirar)
+    }
+    cuadro = requestAnimationFrame(mirar)
+    return () => cancelAnimationFrame(cuadro)
+  }, [giro, n])
+  const [conSonido, setConSonido] = useState(sonidoActivo)
 
   const girar = async () => {
     if (lista.length < 2 || girando) return
+    prepararAudio()
     // Si se vuelve a girar, la que estaba elegida también participa.
     setErrorLocal(await elegir(lista[azar(lista.length)].id))
   }
@@ -70,10 +102,14 @@ export function Peliculas({ pelis, perfil, perfiles }: { pelis: ReturnType<typeo
   return (
     <>
       <section className="ruleta-tarjeta">
+        <button className="icono-boton chico sonido" aria-label={conSonido ? 'Silenciar ruleta' : 'Activar sonido de la ruleta'}
+          onClick={() => { guardarSonido(!conSonido); setConSonido(!conSonido); if (!conSonido) prepararAudio() }}>
+          <Icono n={conSonido ? 'volumen' : 'silencio'} />
+        </button>
         <div className="ruleta">
           <svg viewBox="-100 -100 200 200" role="img" aria-label="Ruleta de películas">
             <circle r="99" className="ruleta-borde" />
-            <g className={`ruleta-disco${girando ? ' girando' : ''}`} style={{ transform: `rotate(${giro.grados}deg)`, transitionDuration: girando ? GIRO_MS + 'ms' : '0ms' }}>
+            <g ref={disco} className={`ruleta-disco${girando ? ' girando' : ''}`} style={{ transform: `rotate(${giro.grados}deg)`, transitionDuration: girando ? GIRO_MS + 'ms' : '0ms' }}>
               {n === 0 && <circle r="94" className="porcion vacia" />}
               {n === 1 && <circle r="94" className={color(lista[0], 0)} />}
               {n > 1 && lista.map((p, i) => {
