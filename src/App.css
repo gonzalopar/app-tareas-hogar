@@ -292,3 +292,29 @@ html[data-tema='oscuro'] .burbuja.mia { background: var(--contenedor); color: va
 .aviso-chat p { display: flex; gap: 8px; align-items: flex-start; }
 .aviso-chat .ic { width: 20px; height: 20px; }
 .aviso-chat .boton { align-self: flex-start; }
+
+/* ---------- Arena (Puntajes) ---------- */
+.arena { display: flex; flex-direction: column; gap: 12px; }
+.arena-escena {
+  position: relative; height: 210px; border-radius: 20px; overflow: hidden;
+  background: radial-gradient(ellipse at 50% 35%, #2b2350 0%, #14112a 60%, #0b0918 100%);
+  display: flex; align-items: flex-end; justify-content: space-between; padding: 0 14px 18px;
+}
+.arena-suelo { position: absolute; left: 0; right: 0; bottom: 0; height: 26px; background: repeating-linear-gradient(0deg, #2f2945 0 3px, #262139 3px 6px); }
+.luchador { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; }
+.sprite { height: 168px; width: auto; image-rendering: pixelated; animation: respira 1.2s steps(1) infinite; filter: drop-shadow(0 4px 0 #0006); }
+.luchador.l1 .sprite { animation-delay: -.6s; }
+.luchador.gana .sprite { animation: salta .7s steps(2) infinite; filter: drop-shadow(0 0 10px #ffc53d88) drop-shadow(0 4px 0 #0006); }
+.luchador.pierde .sprite { filter: grayscale(.35) brightness(.8) drop-shadow(0 4px 0 #0006); }
+.corona { position: absolute; top: -6px; font-size: 26px; animation: salta .7s steps(2) infinite; z-index: 2; }
+.arena-vs {
+  position: absolute; left: 50%; top: 42%; transform: translate(-50%, -50%); z-index: 2;
+  font: 900 44px/1 'Press Start 2P', 'Courier New', monospace; letter-spacing: -2px; color: #ffc53d;
+  text-shadow: 3px 3px 0 #b3261e, -2px -2px 0 #fff3, 0 0 18px #ff8a00aa; animation: late 1s steps(2) infinite;
+}
+@keyframes respira { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(3px); } }
+@keyframes salta { 0% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
+@keyframes late { 0%, 100% { transform: translate(-50%, -50%) scale(1); } 50% { transform: translate(-50%, -50%) scale(1.08); } }
+.arena-marcador { display: flex; }
+.arena-lado { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.arena-lado.gana .versus-puntos { color: var(--primario); }
