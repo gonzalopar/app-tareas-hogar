@@ -5,7 +5,7 @@ import { avisarCambio, useDatos, type Datos, type Perfil } from './lib/datos.ts'
 import { DEMO } from './lib/demo.ts'
 import { leerExcel, type ResultadoExcel } from './lib/excel.ts'
 import { PERIODICIDADES, claveAPedido, mesDe, periodoDe, type Periodicidad, type Periodo } from './lib/periodos.ts'
-import { completadaEnPeriodoActual, movimientos, saldo, semanasCerradas, totalesEntre, totalesSemana, type Completada, type Ajuste, type Movimiento, type Recompensa, type Tarea } from './lib/puntaje.ts'
+import { completadaEnPeriodoActual, movimientos, porVez, saldo, semanasCerradas, totalesEntre, totalesSemana, type Completada, type Ajuste, type Movimiento, type Recompensa, type Tarea } from './lib/puntaje.ts'
 import { ZONA, semanaAnterior, semanaDe, type Semana } from './lib/semana.ts'
 import { activarAvisos, desactivarAvisos, pushDisponible, reasignarAvisos, suscripcionActual } from './lib/push.ts'
 import { Grafico } from './Grafico.tsx'
@@ -267,8 +267,9 @@ function MisTareas({ datos, perfil, ahora, irALista }: { datos: Datos; perfil: P
   const tareasDe = (pid: number) => datos.selecciones
     .filter(s => s.perfil_id === pid && s.hasta === null)
     .map(s => datos.tareas.find(t => t.id === s.tarea_id))
-    .filter((t): t is Tarea => Boolean(t))
+    .filter((t): t is Tarea => Boolean(t) && !t!.compartida)
   const mias = tareasDe(perfil.id)
+  const compartidas = datos.tareas.filter(t => t.activa && t.compartida).sort((a, b) => a.nombre.localeCompare(b.nombre))
   const deOtro = tareasDe(otro.id)
   const nombre = (pid: number) => datos.perfiles.find(p => p.id === pid)?.nombre ?? '?'
   const tarea = (id: number) => datos.tareas.find(t => t.id === id)
@@ -288,7 +289,7 @@ function MisTareas({ datos, perfil, ahora, irALista }: { datos: Datos; perfil: P
     avisarCambio()
   }
   const alternar = (t: Tarea, hecha: boolean) => {
-    const periodo = t.periodicidad === 'a_pedido' ? claveAPedido() : periodoDe(t.periodicidad, new Date()).clave
+    const periodo = porVez(t) ? claveAPedido() : periodoDe(t.periodicidad, new Date()).clave
     return ejecutar(hecha
       ? supabase.from('completadas').delete().match({ tarea_id: t.id, perfil_id: perfil.id, periodo })
       : supabase.from('completadas').insert({ tarea_id: t.id, perfil_id: perfil.id, puntos: t.puntos, periodo }))
@@ -368,6 +369,24 @@ function MisTareas({ datos, perfil, ahora, irALista }: { datos: Datos; perfil: P
                     <button className="boton lleno chico" onClick={() => void aprobar(x.id)}>Aprobar</button>
                   </div>
                 </div>
+              )
+            })}
+          </div>
+        </section>
+      )}
+
+      {compartidas.length > 0 && (
+        <section className="grupo">
+          <h2>Compartidas <span>suma quien la hace, cada vez</span></h2>
+          <div className="tarjetas">
+            {compartidas.map(t => {
+              const yo = vecesSemana(datos, t.id, perfil.id, ahora).length
+              const el = vecesSemana(datos, t.id, otro.id, ahora).length
+              return (
+                <TarjetaMia key={t.id} t={t} hecha={false} bloqueada={false} alternar={() => void alternar(t, false)}
+                  meta={`Esta semana: tú ${yo} · ${otro.nombre} ${el} · toca el check cada vez`}
+                  aviso={false} extra={null} porVez
+                  deshacer={yo > 0 ? () => void deshacerUltima(t) : undefined} />
               )
             })}
           </div>
@@ -466,7 +485,7 @@ function Lista({ datos, perfil, ahora, editar }: { datos: Datos; perfil: Perfil;
     avisarCambio()
   }
   const alternar = async (t: Tarea, hecha: boolean) => {
-    const periodo = t.periodicidad === 'a_pedido' ? claveAPedido() : periodoDe(t.periodicidad, new Date()).clave
+    const periodo = porVez(t) ? claveAPedido() : periodoDe(t.periodicidad, new Date()).clave
     const { error } = hecha
       ? await supabase.from('completadas').delete().match({ tarea_id: t.id, perfil_id: perfil.id, periodo })
       : await supabase.from('completadas').insert({ tarea_id: t.id, perfil_id: perfil.id, puntos: t.puntos, periodo })
@@ -482,6 +501,7 @@ function Lista({ datos, perfil, ahora, editar }: { datos: Datos; perfil: Perfil;
   const activas = datos.tareas.filter(t => t.activa)
   const visibles = activas.filter(t => {
     const s = vigente(t.id)
+    if (t.compartida) return filtro !== 'libres' // es de ambos
     return filtro === 'todas' || (filtro === 'libres' ? !s : s?.perfil_id === perfil.id)
   })
 
@@ -519,21 +539,23 @@ function Lista({ datos, perfil, ahora, editar }: { datos: Datos; perfil: Perfil;
             <h2>{etiquetaPer[per]}</h2>
             <div className="tarjetas">
               {ts.map(t => {
-                const s = vigente(t.id)
+                const s = t.compartida ? undefined : vigente(t.id)
                 const dueno = s && datos.perfiles.find(p => p.id === s.perfil_id)
                 const c = completadaEnPeriodoActual(t, datos.completadas, ahora)
-                const mia = s?.perfil_id === perfil.id
-                const estado = !s ? 'Libre' : t.periodicidad === 'a_pedido' ? `${dueno?.nombre} · ${vecesSemana(datos, t.id, s.perfil_id, ahora).length} veces esta semana` : c ? `${dueno?.nombre} · ✓ hecha ${cuando[t.periodicidad]}` : `${dueno?.nombre} · pendiente ${cuando[t.periodicidad]}`
+                const mia = t.compartida || s?.perfil_id === perfil.id
+                const estado = t.compartida
+                  ? `Compartida · ${datos.perfiles.map(p => `${p.nombre} ${vecesSemana(datos, t.id, p.id, ahora).length}`).join(' · ')} esta semana`
+                  : !s ? 'Libre' : t.periodicidad === 'a_pedido' ? `${dueno?.nombre} · ${vecesSemana(datos, t.id, s.perfil_id, ahora).length} veces esta semana` : c ? `${dueno?.nombre} · ✓ hecha ${cuando[t.periodicidad]}` : `${dueno?.nombre} · pendiente ${cuando[t.periodicidad]}`
                 return (
-                  <div key={t.id} className={`tarea${c ? ' hecha' : ''}${s ? '' : ' libre'}`}>
+                  <div key={t.id} className={`tarea${c ? ' hecha' : ''}${s || t.compartida ? '' : ' libre'}`}>
                     {mia && (
                       <button className="check" aria-label={c ? 'Desmarcar' : 'Marcar como hecha'} disabled={Boolean(c) && c?.perfil_id !== perfil.id} onClick={() => void alternar(t, Boolean(c))}><Icono n="check" /></button>
                     )}
                     <button className="tarea-texto" onClick={() => editar(t)}>
                       <span className="tarea-nombre">{t.nombre}</span>
-                      <span className="tarea-meta">{t.puntos} {t.puntos === 1 ? 'pt' : 'pts'} {porPeriodo[t.periodicidad]} · {estado}</span>
+                      <span className="tarea-meta">{t.puntos} {t.puntos === 1 ? 'pt' : 'pts'} {t.compartida ? porPeriodo.a_pedido : porPeriodo[t.periodicidad]} · {estado}</span>
                     </button>
-                    {!s && <button className="boton tonal chico" onClick={() => void tomar(t)}>Tomar</button>}
+                    {!s && !t.compartida && <button className="boton tonal chico" onClick={() => void tomar(t)}>Tomar</button>}
                     {s && dueno && s.perfil_id === perfil.id && <button className="boton contorno chico" onClick={() => void soltar(s.id)}>Soltar</button>}
                     {s && dueno && s.perfil_id !== perfil.id && <Avatar perfil={dueno} />}
                   </div>
@@ -566,18 +588,24 @@ function EditarTarea({ tarea, datos, cerrar }: { tarea: Tarea | null; datos: Dat
   const [periodicidad, setPeriodicidad] = useState<Periodicidad>(tarea?.periodicidad ?? 'semanal')
   const [puntos, setPuntos] = useState(String(tarea?.puntos ?? ''))
   const [descripcion, setDescripcion] = useState(tarea?.descripcion ?? '')
+  const [compartida, setCompartida] = useState(Boolean(tarea?.compartida))
   const [error, setError] = useState<string | null>(null)
 
   const guardar = async (e: FormEvent) => {
     e.preventDefault()
     const fila = {
-      nombre: nombre.trim(), periodicidad, puntos: Number(puntos), editada_en: new Date().toISOString(),
+      // Una compartida se marca cada vez que se hace, así que se guarda como "cuando sea necesario".
+      nombre: nombre.trim(), periodicidad: compartida ? 'a_pedido' : periodicidad, puntos: Number(puntos), editada_en: new Date().toISOString(),
       ...(datos.descripciones ? { descripcion: descripcion.trim() || null } : {}),
+      ...(datos.compartidas ? { compartida } : {}),
     }
     const { error } = tarea
       ? await supabase.from('tareas').update(fila).eq('id', tarea.id)
       : await supabase.from('tareas').insert(fila)
     if (error) return setError(error.code === '23505' ? 'Ya existe una tarea con ese nombre.' : error.message)
+    // Al volverla compartida deja de tener dueño.
+    const s = tarea && compartida && datos.selecciones.find(x => x.tarea_id === tarea.id && x.hasta === null)
+    if (s) await supabase.from('selecciones').update({ hasta: new Date().toISOString() }).eq('id', s.id)
     avisarCambio()
     cerrar()
   }
@@ -595,14 +623,24 @@ function EditarTarea({ tarea, datos, cerrar }: { tarea: Tarea | null; datos: Dat
     <HojaInferior titulo={tarea ? 'Editar tarea' : 'Nueva tarea'} cerrar={cerrar}>
       <form className="formulario" onSubmit={guardar}>
         <Campo etiqueta="Tarea"><input value={nombre} onChange={e => setNombre(e.target.value)} required /></Campo>
-        <div className="campo">
+        {datos.compartidas && (
+          <div className="campo">
+            <span>¿Quién la hace?</span>
+            <div className="chips envolver">
+              <button type="button" className={`chip${!compartida ? ' sel' : ''}`} onClick={() => setCompartida(false)}>{!compartida && <Icono n="check" />}Uno la toma</button>
+              <button type="button" className={`chip${compartida ? ' sel' : ''}`} onClick={() => setCompartida(true)}>{compartida && <Icono n="check" />}Compartida</button>
+            </div>
+            {compartida && <p className="secundario">Ambos la ven y la marcan cada vez que la hacen. Cada vez suma a quien la hizo.</p>}
+          </div>
+        )}
+        {!compartida && <div className="campo">
           <span>Periodicidad</span>
           <div className="chips envolver">
             {PERIODICIDADES.filter(p => datos.descripciones || ['diario', 'semanal', 'mensual'].includes(p)).map(p => (
               <button type="button" key={p} className={`chip${periodicidad === p ? ' sel' : ''}`} onClick={() => setPeriodicidad(p)}>{periodicidad === p && <Icono n="check" />}{etiquetaPer[p]}</button>
             ))}
           </div>
-        </div>
+        </div>}
         <Campo etiqueta="Puntos"><input type="number" min={1} step={1} inputMode="numeric" value={puntos} onChange={e => setPuntos(e.target.value)} required /></Campo>
         {datos.descripciones && <Campo etiqueta="Descripción (opcional)"><textarea rows={3} value={descripcion} onChange={e => setDescripcion(e.target.value)} placeholder="Qué incluye la tarea" /></Campo>}
         {error && <p className="error">{error}</p>}
@@ -1120,8 +1158,8 @@ function DiasSemana({ t, datos, ahora, perfilId }: { t: Tarea; datos: Datos; aho
 
 /* ---------- Tarjeta de una tarea propia, con su descripción ---------- */
 
-function TarjetaMia({ t, hecha, bloqueada, alternar, meta, aviso, extra, deshacer }: {
-  t: Tarea; hecha: boolean; bloqueada: boolean; alternar: () => void; meta: string; aviso: boolean; extra: ReactNode; deshacer?: () => void
+function TarjetaMia({ t, hecha, bloqueada, alternar, meta, aviso, extra, deshacer, porVez = false }: {
+  t: Tarea; hecha: boolean; bloqueada: boolean; alternar: () => void; meta: string; aviso: boolean; extra: ReactNode; deshacer?: () => void; porVez?: boolean
 }) {
   const [abierta, setAbierta] = useState(false)
   const desc = t.descripcion?.trim()
@@ -1137,7 +1175,7 @@ function TarjetaMia({ t, hecha, bloqueada, alternar, meta, aviso, extra, deshace
         {extra}
       </div>
       <span className="lado">
-        <span className="chip-puntos">+{t.puntos}<small>{chipPer[t.periodicidad]}</small></span>
+        <span className="chip-puntos">+{t.puntos}<small>{porVez ? chipPer.a_pedido : chipPer[t.periodicidad]}</small></span>
         {deshacer && <button className="boton texto chico" onClick={deshacer}>−1</button>}
         {desc && <button className={`flecha${abierta ? ' abierta' : ''}`} aria-label={abierta ? 'Ocultar descripción' : 'Ver descripción'} onClick={() => setAbierta(!abierta)}><Icono n="abajo" /></button>}
       </span>

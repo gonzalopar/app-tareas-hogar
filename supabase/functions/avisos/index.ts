@@ -603,7 +603,7 @@ function movimientos(tareas, selecciones, completadas, ahora, ajustes = []) {
   }));
   for (const s of selecciones) {
     const t = porId.get(s.tarea_id);
-    if (!t || t.periodicidad === "diario") continue;
+    if (!t || t.periodicidad === "diario" || t.compartida) continue;
     const desde = new Date(s.desde);
     const hasta = s.hasta ? new Date(Math.min(new Date(s.hasta).getTime(), ahora.getTime())) : ahora;
     for (const per of periodosQueVencen(t.periodicidad, desde, hasta)) {

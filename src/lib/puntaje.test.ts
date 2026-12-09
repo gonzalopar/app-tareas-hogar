@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { movimientos, saldo, totalesSemana, semanasCerradas, type Tarea, type Seleccion, type Completada, type Ajuste } from './puntaje.ts'
+import { movimientos, saldo, totalesSemana, semanasCerradas, porVez, completadaEnPeriodoActual, type Tarea, type Seleccion, type Completada, type Ajuste } from './puntaje.ts'
 import { mesDe, periodoDe, periodosQueVencen, normalizarPeriodicidad } from './periodos.ts'
 import { semanaDe } from './semana.ts'
 
@@ -135,4 +135,23 @@ test('no cumplir una tarea no resta: queda en 0 y no baja el puntaje ni el saldo
   assert.equal(totalesSemana(movs, semanaDe(new Date('2026-12-03T12:00:00Z'))).get(1), 0)
   assert.equal(saldo(movs, [], 1), 0)
   assert.ok(movs.every(m => m.puntos >= 0))
+})
+
+test('compartida: suma a quien la hace cada vez y nunca queda como no cumplida', () => {
+  const t: Tarea[] = [{ id: 5, nombre: 'Guardar loza', periodicidad: 'diario', puntos: 1, activa: true, compartida: true }]
+  // Aunque quedara una selección antigua, una compartida no genera no cumplidas.
+  const sel: Seleccion[] = [{ id: 1, perfil_id: 2, tarea_id: 5, desde: '2026-11-30T12:00:00Z', hasta: null }]
+  const comp: Completada[] = [
+    { id: 1, perfil_id: 1, tarea_id: 5, puntos: 1, periodo: 'p:a', completada_en: '2026-12-01T15:00:00Z' },
+    { id: 2, perfil_id: 2, tarea_id: 5, puntos: 1, periodo: 'p:b', completada_en: '2026-12-01T23:00:00Z' },
+    { id: 3, perfil_id: 1, tarea_id: 5, puntos: 1, periodo: 'p:c', completada_en: '2026-12-02T15:00:00Z' },
+  ]
+  const ahora = new Date('2026-12-05T12:00:00Z')
+  const movs = movimientos(t, sel, comp, ahora)
+  assert.equal(movs.filter(m => m.tipo === 'no_cumplida').length, 0)
+  const tot = totalesSemana(movs, semanaDe(ahora))
+  assert.equal(tot.get(1), 2)
+  assert.equal(tot.get(2), 1)
+  assert.equal(porVez(t[0]), true)
+  assert.equal(completadaEnPeriodoActual(t[0], comp, ahora), undefined) // siempre se puede volver a marcar
 })
