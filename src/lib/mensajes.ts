@@ -64,7 +64,7 @@ export function useMensajes() {
     return () => { clearInterval(sondeo); void supabase.removeChannel(canal); document.removeEventListener('visibilitychange', alVolver) }
   }, [recargar])
 
-  /** Guarda el mensaje y pide a la función de avisos que notifique al otro perfil. */
+  /** Guarda el mensaje; la base de datos avisa al otro perfil. */
   const enviar = useCallback(async (de: number, para: number, texto: string): Promise<string | null> => {
     texto = texto.trim()
     if (!texto) return null
@@ -74,9 +74,8 @@ export function useMensajes() {
     }
     const r = await supabase.from('mensajes').insert({ de_id: de, para_id: para, texto }).select().single()
     if (r.error) return r.error.message
+    // La notificación al otro teléfono la pide la base de datos al guardar el mensaje (migración 008).
     setMensajes(ms => unir(ms, [r.data as Mensaje]))
-    // La notificación no bloquea el envío: si falla, el mensaje igual queda guardado y se ve en la app.
-    void supabase.functions.invoke('avisos', { body: { mensaje: r.data.id } }).catch(() => {})
     return null
   }, [])
 
