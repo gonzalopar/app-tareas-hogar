@@ -15,6 +15,7 @@ export function demoDatos(): Datos {
     { id: 5, nombre: 'Cambiar sábanas', periodicidad: 'semanal' as const, puntos: 3, activa: true },
     { id: 6, nombre: 'Limpiar refri profundo', periodicidad: 'mensual' as const, puntos: 3, activa: true, descripcion: 'Limpiar cada una de las repisas y paredes del refrigerador y congelador. Limpiar por fuera.' },
     { id: 7, nombre: 'Regar plantas', periodicidad: 'semanal' as const, puntos: 2, activa: true },
+    { id: 8, nombre: 'Guardar la loza', periodicidad: 'a_pedido' as const, puntos: 1, activa: true, compartida: true },
   ]
   const sel = (id: number, p: number, t: number) => ({ id, perfil_id: p, tarea_id: t, desde: hace(20), hasta: null })
   const comp = (id: number, p: number, t: number, dias: number) => {
@@ -34,6 +35,11 @@ export function demoDatos(): Datos {
     completadas.push(comp(n++, 2, 5, w * 7 + 3))
   }
   completadas.push(comp(n++, 1, 6, 12))
+  // Compartida: cada vez suma a quien la hizo; la clave es única por vez.
+  for (const [p, dias] of [[1, 0.2], [2, 0.5], [2, 1], [1, 1.4]] as const) {
+    const en = new Date(ahora.getTime() - dias * 86400000)
+    completadas.push({ id: n++, perfil_id: p, tarea_id: 8, puntos: 1, periodo: `p:demo${n}`, completada_en: en.toISOString() })
+  }
   return {
     perfiles: [{ id: 1, nombre: 'Gonzalo' }, { id: 2, nombre: 'Pacita' }],
     tareas,
@@ -52,6 +58,7 @@ export function demoDatos(): Datos {
     premios: true,
     descripciones: true,
     conAjustes: true,
+    compartidas: true,
     ajustes: [
       { id: 3, perfil_id: 2, tipo: 'suma' as const, puntos: 5, motivo: 'Llevé el auto a la revisión técnica', estado: 'pendiente' as const, resuelto_por: null, creado_en: hace(0.05), resuelto_en: null },
       { id: 2, perfil_id: 1, tipo: 'resta' as const, puntos: 2, motivo: 'Marqué la loza sin hacerla', estado: 'aplicada' as const, resuelto_por: null, creado_en: hace(1), resuelto_en: null },

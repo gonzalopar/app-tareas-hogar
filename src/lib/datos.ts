@@ -17,13 +17,15 @@ export interface Datos {
   ajustes: Ajuste[]
   /** false si la base aún no tiene la tabla de ajustes de puntos (migración 005 pendiente). */
   conAjustes: boolean
+  /** true si la base ya admite tareas compartidas (migración 006). */
+  compartidas: boolean
 }
 
 /** Pide recargar los datos tras una escritura propia (no depende de que llegue el aviso en tiempo real). */
 let refrescar: () => void = () => {}
 export const avisarCambio = () => refrescar()
 
-const vacio: Datos = { perfiles: [], tareas: [], selecciones: [], completadas: [], solicitudes: [], transferencias: false, recompensas: [], canjes: [], premios: false, descripciones: false, ajustes: [], conAjustes: false }
+const vacio: Datos = { perfiles: [], tareas: [], selecciones: [], completadas: [], solicitudes: [], transferencias: false, recompensas: [], canjes: [], premios: false, descripciones: false, ajustes: [], conAjustes: false, compartidas: false }
 
 /** Carga todo y se resincroniza ante cualquier cambio hecho desde el otro teléfono. */
 export function useDatos(activo: boolean) {
@@ -33,7 +35,7 @@ export function useDatos(activo: boolean) {
 
   const recargar = useCallback(async () => {
     if (DEMO) { setDatos(demoDatos()); setCargando(false); return }
-    const [p, t, s, c, so, re, ca, de, aj] = await Promise.all([
+    const [p, t, s, c, so, re, ca, de, aj, co] = await Promise.all([
       supabase.from('perfiles').select('*').order('id'),
       supabase.from('tareas').select('*').order('nombre'),
       supabase.from('selecciones').select('*'),
@@ -43,6 +45,7 @@ export function useDatos(activo: boolean) {
       supabase.from('canjes').select('*').order('creado_en', { ascending: false }),
       supabase.from('tareas').select('descripcion').limit(1),
       supabase.from('ajustes').select('*').order('creado_en', { ascending: false }),
+      supabase.from('tareas').select('compartida').limit(1),
     ])
     const e = p.error ?? t.error ?? s.error ?? c.error
     if (e) { setError(e.message); setCargando(false); return }
@@ -61,6 +64,7 @@ export function useDatos(activo: boolean) {
       recompensas: sinPremios ? [] : re.data!, canjes: sinPremios ? [] : ca.data!, premios: !sinPremios,
       descripciones: !de.error,
       ajustes: sinAjustes ? [] : aj.data!, conAjustes: !sinAjustes,
+      compartidas: !co.error,
     })
     setCargando(false)
   }, [])
