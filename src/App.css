@@ -288,3 +288,7 @@ html[data-tema='oscuro'] .burbuja.mia { background: var(--contenedor); color: va
 /* Al escribir se oculta la barra de pestañas, para dejar más espacio sobre el teclado. */
 .pie.escribiendo .navegacion { display: none; }
 .pie.escribiendo .redactar { padding-bottom: calc(8px + env(safe-area-inset-bottom)); }
+.aviso-chat { background: var(--contenedor); color: var(--sobre-contenedor); border-radius: 16px; padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; font-size: 14px; line-height: 1.35; margin-bottom: 8px; }
+.aviso-chat p { display: flex; gap: 8px; align-items: flex-start; }
+.aviso-chat .ic { width: 20px; height: 20px; }
+.aviso-chat .boton { align-self: flex-start; }

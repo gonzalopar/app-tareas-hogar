@@ -346,8 +346,9 @@ function Chat({ chat, perfil, otro }: { chat: ReturnType<typeof useMensajes>; pe
   }, [ultimo?.id, perfil.id])
 
   if (!disponible) return <div className="vacio"><Icono n="chat" /><p>Los mensajes estarán disponibles cuando se actualice la base de datos.</p></div>
+  const avisos = <EstadoAvisos perfil={perfil} otro={otro} />
   if (mensajes.length === 0) return (
-    <div className="vacio"><Icono n="chat" /><p>Aún no hay mensajes con {otro.nombre}.<br />Escribe el primero abajo.</p>{error && <p className="error">{error}</p>}</div>
+    <>{avisos}<div className="vacio"><Icono n="chat" /><p>Aún no hay mensajes con {otro.nombre}.<br />Escribe el primero abajo.</p>{error && <p className="error">{error}</p>}</div></>
   )
 
   const ahora = new Date()
@@ -371,9 +372,48 @@ function Chat({ chat, perfil, otro }: { chat: ReturnType<typeof useMensajes>; pe
   })
   return (
     <>
+      {avisos}
       <ul className="conversacion">{filas}</ul>
       {error && <p className="error">{error}</p>}
     </>
+  )
+}
+
+/** Avisa si este teléfono o el del otro perfil no van a recibir la notificación de los mensajes. */
+function EstadoAvisos({ perfil, otro }: { perfil: Perfil; otro: Perfil }) {
+  const [propio, setPropio] = useState<boolean | null>(null)
+  const [ajeno, setAjeno] = useState<boolean | null>(null)
+  const [msg, setMsg] = useState<string | null>(null)
+  const [ocupado, setOcupado] = useState(false)
+  const revisar = async () => {
+    const sub = pushDisponible() && Notification.permission === 'granted' ? await suscripcionActual() : null
+    if (!sub) setPropio(false)
+    else {
+      const r = await supabase.from('suscripciones').select('perfil_id').eq('endpoint', sub.endpoint).maybeSingle()
+      setPropio(r.data?.perfil_id === perfil.id)
+    }
+    const o = await supabase.from('suscripciones').select('endpoint', { count: 'exact', head: true }).eq('perfil_id', otro.id)
+    setAjeno(!o.error && (o.count ?? 0) > 0)
+  }
+  useEffect(() => { if (!DEMO) void revisar() }, [perfil.id, otro.id]) // eslint-disable-line react-hooks/exhaustive-deps
+  const activar = async () => {
+    setOcupado(true)
+    const e = await activarAvisos(perfil.id)
+    setOcupado(false); setMsg(e)
+    if (!e) void revisar()
+  }
+  if (propio !== false && ajeno !== false) return null
+  return (
+    <div className="aviso-chat">
+      {propio === false && (
+        <>
+          <p><Icono n="campana" /> Este teléfono no recibe notificaciones de mensajes.</p>
+          <button className="boton tonal chico" disabled={ocupado} onClick={() => void activar()}>Activar notificaciones</button>
+          {msg && <p className="error">{msg}</p>}
+        </>
+      )}
+      {ajeno === false && <p><Icono n="campana" /> {otro.nombre} no tiene las notificaciones activadas en su teléfono: no le llegará aviso de tus mensajes. Debe abrir la app → Perfil → Activar notificaciones.</p>}
+    </div>
   )
 }
 

@@ -7,8 +7,9 @@
 //      Las tareas "cuando sea necesario" no tienen recordatorio.
 //  - Domingo 22:00: resumen de la semana cerrada a ambos perfiles (ganador y no cumplidas).
 //
-// Además, la app la llama al enviar un mensaje del chat ({ mensaje: id }, con la sesión del hogar):
-// envía la notificación al otro perfil, una sola vez por mensaje.
+// Además, la base de datos la llama al guardarse cada mensaje del chat ({ mensaje: id }, disparador
+// de la migración 008): envía la notificación al otro perfil, una sola vez por mensaje. No requiere
+// clave: solo notifica mensajes recién creados, una vez cada uno, con el texto leído de la base.
 import * as webpush from 'jsr:@negrel/webpush@0.5.0'
 import { periodoDe, type Periodicidad } from '../../../src/lib/periodos.ts'
 import { movimientos, totalesSemana, type Completada, type Seleccion, type Tarea } from '../../../src/lib/puntaje.ts'
@@ -49,7 +50,7 @@ const fmtHora = new Intl.DateTimeFormat('es-CL', { timeZone: 'America/Santiago',
 // La app (GitHub Pages) llama a la función desde otro dominio.
 const CORS = {
   'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, x-retry-count, traceparent, tracestate, baggage',
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
 }
 const responder = (cuerpo: unknown, status = 200) =>
@@ -76,19 +77,17 @@ async function empujar(app: webpush.ApplicationServer, suscripciones: Suscripcio
   return ok
 }
 
-interface Mensaje { id: number; de_id: number; para_id: number; texto: string }
+interface Mensaje { id: number; de_id: number; para_id: number; texto: string; creado_en: string }
 
 /** Notificación de un mensaje nuevo del chat. Solo para la sesión del hogar (usuario autenticado). */
 async function avisarMensaje(req: Request): Promise<Response> {
-  const auth = req.headers.get('Authorization') ?? ''
-  const usuario = await fetch(`${URL_BASE}/auth/v1/user`, { headers: { apikey: CLAVE, Authorization: auth } })
-  if (!usuario.ok) return responder({ error: 'no autorizado' }, 401)
   let id: number
   try { id = Number((await req.json()).mensaje) } catch { return responder({ error: 'cuerpo inválido' }, 400) }
   if (!Number.isInteger(id) || id <= 0) return responder({ error: 'mensaje inválido' }, 400)
-  const [m] = await leer<Mensaje>('mensajes', `select=id,de_id,para_id,texto&id=eq.${id}`)
+  const [m] = await leer<Mensaje>('mensajes', `select=id,de_id,para_id,texto,creado_en&id=eq.${id}`)
   if (!m) return responder({ error: 'no existe' }, 404)
   // Solo mensajes recién enviados y una sola vez cada uno.
+  if (Date.now() - new Date(m.creado_en).getTime() > 10 * 60000) return responder({ ok: true, antiguo: true })
   if (!await marcar(`m|${m.id}`)) return responder({ ok: true, repetido: true })
   const [perfiles, suscripciones] = await Promise.all([
     leer<Perfil>('perfiles'),
@@ -98,13 +97,14 @@ async function avisarMensaje(req: Request): Promise<Response> {
   const texto = m.texto.length > 300 ? m.texto.slice(0, 299) + '…' : m.texto
   const enviados = await empujar(await servidorPush(), suscripciones, m.para_id,
     { titulo: de, cuerpo: texto, etiqueta: `mensaje-${m.de_id}`, tipo: 'mensaje', abrir: 'mensajes' }, 24 * 3600)
-  return responder({ ok: true, enviados: enviados.length })
+  console.log(`mensaje ${m.id}: ${suscripciones.length} teléfono(s) de ${m.para_id}, ${enviados.length} enviado(s)`)
+  return responder({ ok: true, telefonos: suscripciones.length, enviados: enviados.length })
 }
 
 Deno.serve(async req => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS })
   if (req.headers.get('x-cron-secret') !== Deno.env.get('CRON_SECRET')) {
-    if (req.method === 'POST' && req.headers.get('Authorization')) return await avisarMensaje(req)
+    if (req.method === 'POST') return await avisarMensaje(req)
     return new Response('no autorizado', { status: 401 })
   }
 

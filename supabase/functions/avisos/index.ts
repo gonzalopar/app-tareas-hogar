@@ -661,7 +661,7 @@ var HORAS_ANTES = { diario: 4, semanal: 4, quincenal: 4, mensual: 14, a_pedido: 
 var fmtHora = new Intl.DateTimeFormat("es-CL", { timeZone: "America/Santiago", hour: "2-digit", minute: "2-digit" });
 var CORS = {
   "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-retry-count, traceparent, tracestate, baggage",
   "Access-Control-Allow-Methods": "POST, OPTIONS"
 };
 var responder = (cuerpo, status = 200) => new Response(JSON.stringify(cuerpo), { status, headers: { ...CORS, "Content-Type": "application/json" } });
@@ -684,9 +684,6 @@ async function empujar(app, suscripciones, perfilId, datos, ttl) {
   return ok;
 }
 async function avisarMensaje(req) {
-  const auth = req.headers.get("Authorization") ?? "";
-  const usuario = await fetch(`${URL_BASE}/auth/v1/user`, { headers: { apikey: CLAVE, Authorization: auth } });
-  if (!usuario.ok) return responder({ error: "no autorizado" }, 401);
   let id;
   try {
     id = Number((await req.json()).mensaje);
@@ -694,8 +691,9 @@ async function avisarMensaje(req) {
     return responder({ error: "cuerpo inv\xE1lido" }, 400);
   }
   if (!Number.isInteger(id) || id <= 0) return responder({ error: "mensaje inv\xE1lido" }, 400);
-  const [m] = await leer("mensajes", `select=id,de_id,para_id,texto&id=eq.${id}`);
+  const [m] = await leer("mensajes", `select=id,de_id,para_id,texto,creado_en&id=eq.${id}`);
   if (!m) return responder({ error: "no existe" }, 404);
+  if (Date.now() - new Date(m.creado_en).getTime() > 10 * 6e4) return responder({ ok: true, antiguo: true });
   if (!await marcar(`m|${m.id}`)) return responder({ ok: true, repetido: true });
   const [perfiles, suscripciones] = await Promise.all([
     leer("perfiles"),
@@ -710,12 +708,13 @@ async function avisarMensaje(req) {
     { titulo: de, cuerpo: texto, etiqueta: `mensaje-${m.de_id}`, tipo: "mensaje", abrir: "mensajes" },
     24 * 3600
   );
-  return responder({ ok: true, enviados: enviados.length });
+  console.log(`mensaje ${m.id}: ${suscripciones.length} tel\xE9fono(s) de ${m.para_id}, ${enviados.length} enviado(s)`);
+  return responder({ ok: true, telefonos: suscripciones.length, enviados: enviados.length });
 }
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   if (req.headers.get("x-cron-secret") !== Deno.env.get("CRON_SECRET")) {
-    if (req.method === "POST" && req.headers.get("Authorization")) return await avisarMensaje(req);
+    if (req.method === "POST") return await avisarMensaje(req);
     return new Response("no autorizado", { status: 401 });
   }
   const app = await servidorPush();
