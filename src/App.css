@@ -318,3 +318,41 @@ html[data-tema='oscuro'] .burbuja.mia { background: var(--contenedor); color: va
 .arena-marcador { display: flex; }
 .arena-lado { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 2px; }
 .arena-lado.gana .versus-puntos { color: var(--primario); }
+
+/* ---------- Películas (ruleta) ---------- */
+.navegacion button { min-width: 0; }
+.navegacion button > span:last-child { white-space: nowrap; font-size: 11px; }
+.navegacion .pildora { width: min(56px, 100%); }
+.ruleta-tarjeta { background: var(--superficie); box-shadow: var(--sombra); border-radius: 28px; padding: 20px 16px 16px; display: flex; flex-direction: column; align-items: center; gap: 16px; }
+.ruleta { position: relative; width: min(320px, 82vw); aspect-ratio: 1; }
+.ruleta svg { width: 100%; height: 100%; display: block; overflow: visible; }
+.ruleta-borde { fill: var(--superficie2); stroke: var(--primario); stroke-width: 2; }
+.ruleta-disco { transition-property: transform; transition-timing-function: cubic-bezier(.12, .65, .08, 1); will-change: transform; }
+.porcion { stroke: var(--superficie); stroke-width: 1; transition: opacity .3s, filter .3s; }
+.porcion.p1 { fill: var(--p1); } .porcion.p1.oscura { fill: color-mix(in srgb, var(--p1) 68%, #000); }
+.porcion.p2 { fill: var(--p2); } .porcion.p2.oscura { fill: color-mix(in srgb, var(--p2) 68%, #000); }
+.porcion.vacia { fill: var(--superficie2); stroke: var(--contorno); stroke-dasharray: 4 4; }
+.porcion.ganadora { stroke: var(--primario); stroke-width: 3; filter: brightness(1.15); }
+.porcion-texto { fill: #fff; font-weight: 600; pointer-events: none; paint-order: stroke; stroke: #0005; stroke-width: 2px; }
+.ruleta-centro { fill: var(--superficie); stroke: var(--primario); stroke-width: 2; }
+.ruleta-centro-icono { position: absolute; inset: 0; display: grid; place-items: center; color: var(--primario); pointer-events: none; }
+.ruleta-centro-icono .ic { width: 22px; height: 22px; }
+.ruleta-puntero { position: absolute; left: 50%; top: -6px; transform: translateX(-50%); width: 0; height: 0;
+  border-left: 13px solid transparent; border-right: 13px solid transparent; border-top: 26px solid var(--primario); filter: drop-shadow(0 2px 2px #0006); }
+.resultado { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; animation: revela .45s cubic-bezier(.2, 0, 0, 1.3); }
+.resultado-etiqueta { font-size: 13px; color: var(--texto2); text-transform: uppercase; letter-spacing: .08em; }
+.resultado-titulo { font-size: 26px; font-weight: 600; color: var(--primario); line-height: 1.2; overflow-wrap: anywhere; }
+.resultado-meta { font-size: 14px; color: var(--texto2); }
+.resultado-acciones { display: flex; gap: 8px; width: 100%; margin-top: 12px; }
+.resultado-acciones .boton { flex: 1; padding: 0 12px; }
+@keyframes revela { from { opacity: 0; transform: scale(.85); } }
+.agregar-peli { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.agregar-peli input { flex: 1; min-width: 0; height: 48px; padding: 0 18px; border-radius: 24px; border: 1px solid var(--contorno); background: var(--superficie); color: var(--texto); font-size: 16px; outline: none; }
+.agregar-peli input:focus { border-color: var(--primario); }
+.agregar-peli .error { width: 100%; padding-left: 12px; }
+.pelis { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.peli { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 6px 4px 6px 12px; border-radius: 16px; background: var(--superficie); box-shadow: var(--sombra); }
+.peli .avatar, .detalle .avatar { width: 30px; height: 30px; font-size: 13px; }
+.peli-titulo { flex: 1; min-width: 0; font-size: 16px; overflow-wrap: anywhere; display: flex; flex-direction: column; }
+.peli-titulo small { font-size: 12px; color: var(--texto2); }
+.peli-confirmar { display: flex; }

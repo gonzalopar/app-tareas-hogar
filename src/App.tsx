@@ -11,6 +11,9 @@ import { activarAvisos, desactivarAvisos, pushDisponible, reasignarAvisos, suscr
 import { useMensajes, type Mensaje } from './lib/mensajes.ts'
 import { Grafico } from './Grafico.tsx'
 import { Icono } from './Icono.tsx'
+import { Avatar } from './Avatar.tsx'
+import { Peliculas } from './Peliculas.tsx'
+import { usePeliculas } from './lib/peliculas.ts'
 import './App.css'
 
 const fmtHora = new Intl.DateTimeFormat('es-CL', { timeZone: ZONA, hour: '2-digit', minute: '2-digit' })
@@ -67,10 +70,6 @@ function useTema() {
     document.querySelector('meta[name=theme-color]')?.setAttribute('content', tema === 'oscuro' ? '#000000' : '#f4fbfa')
   }, [tema])
   return [tema, setTema] as const
-}
-
-function Avatar({ perfil, grande }: { perfil: Perfil; grande?: boolean }) {
-  return <span className={`avatar p${perfil.id}${grande ? ' grande' : ''}`}>{perfil.nombre.trim().charAt(0).toUpperCase()}</span>
 }
 
 export default function App() {
@@ -134,8 +133,8 @@ function Campo({ etiqueta, children }: { etiqueta: string; children: ReactNode }
   return <label className="campo"><span>{etiqueta}</span>{children}</label>
 }
 
-type Pestana = 'mias' | 'lista' | 'puntajes' | 'premios' | 'mensajes'
-const PESTANAS: Pestana[] = ['mias', 'lista', 'puntajes', 'premios', 'mensajes']
+type Pestana = 'mias' | 'lista' | 'puntajes' | 'premios' | 'peliculas' | 'mensajes'
+const PESTANAS: Pestana[] = ['mias', 'lista', 'puntajes', 'premios', 'peliculas', 'mensajes']
 /** La pestaña va en la dirección (#mensajes): así una notificación abre el chat y el service worker sabe si está a la vista. */
 const pestanaInicial = (): Pestana => PESTANAS.find(p => '#' + p === location.hash) ?? 'mias'
 type Hoja = { tipo: 'editar'; tarea: Tarea | null } | { tipo: 'excel' } | { tipo: 'perfil' } | { tipo: 'recompensa'; r: Recompensa | null } | { tipo: 'ajuste'; clase: Ajuste['tipo'] } | null
@@ -148,6 +147,7 @@ function Hogar() {
   const ahora = useAhora()
   const [tema, setTema] = useTema()
   const chat = useMensajes()
+  const pelis = usePeliculas()
   const [escribiendo, setEscribiendo] = useState(false)
   const pie = useRef<HTMLDivElement>(null)
 
@@ -194,7 +194,7 @@ function Hogar() {
   const avisos = datos.solicitudes.filter(x => x.estado === 'pendiente' && x.destinatario_id === perfil.id).length
     + datos.ajustes.filter(a => a.estado === 'pendiente' && a.perfil_id !== perfil.id).length
   const otro = datos.perfiles.find(p => p.id !== perfil.id)!
-  const titulos: Record<Pestana, string> = { mias: 'Mis tareas', lista: 'Todas las tareas', puntajes: 'Puntajes', premios: 'Premios', mensajes: otro.nombre }
+  const titulos: Record<Pestana, string> = { mias: 'Mis tareas', lista: 'Todas las tareas', puntajes: 'Puntajes', premios: 'Premios', peliculas: 'Películas', mensajes: otro.nombre }
 
   return (
     <div className="app">
@@ -214,6 +214,7 @@ function Hogar() {
         {pestana === 'lista' && <Lista datos={datos} perfil={perfil} ahora={ahora} editar={t => setHoja({ tipo: 'editar', tarea: t })} />}
         {pestana === 'puntajes' && <Puntajes datos={datos} perfil={perfil} ahora={ahora} ajustar={clase => setHoja({ tipo: 'ajuste', clase })} />}
         {pestana === 'premios' && <Premios datos={datos} perfil={perfil} ahora={ahora} editar={r => setHoja({ tipo: 'recompensa', r })} />}
+        {pestana === 'peliculas' && <Peliculas pelis={pelis} perfil={perfil} perfiles={datos.perfiles} />}
         {pestana === 'mensajes' && <Chat chat={chat} perfil={perfil} otro={otro} />}
       </main>
 
@@ -229,7 +230,7 @@ function Hogar() {
           <Redactar enviar={t => chat.enviar(perfil.id, otro.id, t)} enfocado={setEscribiendo} />
         )}
         <nav className="navegacion">
-          {([['mias', 'tareas', 'Mis tareas'], ['lista', 'lista', 'Tareas'], ['puntajes', 'trofeo', 'Puntajes'], ['premios', 'regalo', 'Premios'], ['mensajes', 'chat', 'Mensajes']] as const).map(([id, ic, txt]) => {
+          {([['mias', 'tareas', 'Mis tareas'], ['lista', 'lista', 'Tareas'], ['puntajes', 'trofeo', 'Puntajes'], ['premios', 'regalo', 'Premios'], ['peliculas', 'pelicula', 'Películas'], ['mensajes', 'chat', 'Mensajes']] as const).map(([id, ic, txt]) => {
             const n = id === 'mias' ? avisos : id === 'mensajes' ? noLeidos : 0
             return (
               <button key={id} className={pestana === id ? 'activa' : ''} onClick={() => setPestana(id)}>
