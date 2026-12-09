@@ -10,12 +10,13 @@
 .icono-boton:active { background: var(--superficie2); }
 .ic { width: 24px; height: 24px; fill: currentColor; flex: none; }
 
+.pie { position: fixed; left: 0; right: 0; bottom: 0; z-index: 3; }
 .navegacion {
-  position: fixed; left: 0; right: 0; bottom: 0; z-index: 3; display: flex; justify-content: space-around;
-  background: var(--superficie2); padding: 12px 8px calc(16px + env(safe-area-inset-bottom));
+  display: flex; justify-content: space-around;
+  background: var(--superficie2); padding: 12px 4px calc(16px + env(safe-area-inset-bottom));
 }
 .navegacion button { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 12px; font-weight: 500; color: var(--texto2); }
-.navegacion .pildora { width: 64px; height: 32px; border-radius: 16px; display: grid; place-items: center; transition: background .2s; }
+.navegacion .pildora { width: 56px; height: 32px; border-radius: 16px; display: grid; place-items: center; transition: background .2s; }
 .navegacion .activa { color: var(--texto); }
 .navegacion .activa .pildora { background: var(--tonal); color: var(--sobre-tonal); }
 
@@ -253,3 +254,37 @@ button.dia:active { transform: scale(.92); }
 .delta.pos { color: var(--verde); } .delta.neg { color: var(--rojo); } .delta.nulo { color: var(--texto2); text-decoration: line-through; }
 .tarea.ajuste .tarea-nombre { font-size: 15px; }
 .tarea.ajuste.pendiente { border: 1px dashed var(--primario); }
+
+/* ---------- Mensajes ---------- */
+.contenido.chat { padding-bottom: calc(var(--pie, 160px) + 12px); gap: 0; }
+.avatar-barra { margin-right: 12px; display: flex; }
+.conversacion { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.dia-chat { align-self: center; margin: 10px 0 4px; }
+.dia-chat span { font-size: 12px; font-weight: 500; color: var(--texto2); background: var(--superficie2); padding: 4px 12px; border-radius: 8px; text-transform: capitalize; }
+.burbuja { max-width: 82%; padding: 7px 10px 5px 12px; border-radius: 16px; display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: flex-end; column-gap: 10px; box-shadow: var(--sombra); }
+.burbuja.sigue { margin-top: -3px; }
+.burbuja.mia { align-self: flex-end; background: var(--tonal); color: var(--sobre-tonal); border-bottom-right-radius: 4px; }
+.burbuja.suya { align-self: flex-start; background: var(--superficie); border-bottom-left-radius: 4px; }
+.burbuja.mia.sigue { border-top-right-radius: 4px; }
+.burbuja.suya.sigue { border-top-left-radius: 4px; }
+.burbuja-texto { flex: 1 1 auto; font-size: 16px; line-height: 1.35; white-space: pre-wrap; overflow-wrap: anywhere; -webkit-user-select: text; user-select: text; }
+.burbuja-hora { display: inline-flex; align-items: center; gap: 2px; font-size: 11px; color: var(--texto2); margin-left: auto; white-space: nowrap; }
+.burbuja.mia .burbuja-hora { color: inherit; opacity: .75; }
+.visto { display: inline-flex; }
+.visto .ic { width: 16px; height: 16px; }
+.visto.leido { color: var(--p1); opacity: 1; }
+.burbuja.mia .burbuja-hora:has(.leido) { opacity: 1; }
+html[data-tema='oscuro'] .burbuja.mia { background: var(--contenedor); color: var(--sobre-contenedor); }
+.redactar { background: var(--fondo); padding: 8px 8px 8px 12px; display: flex; flex-direction: column; gap: 6px; max-width: 640px; margin: 0 auto; }
+.redactar-fila { display: flex; align-items: flex-end; gap: 8px; }
+.redactar textarea {
+  flex: 1; font: inherit; font-size: 16px; line-height: 1.35; padding: 11px 18px; min-height: 48px; max-height: 132px;
+  border-radius: 24px; border: 1px solid var(--contorno); background: var(--superficie); color: var(--texto); resize: none; outline: none;
+}
+.redactar textarea:focus { border-color: var(--primario); }
+.enviar { width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center; background: var(--primario); color: var(--sobre-primario); flex: none; }
+.enviar:disabled { opacity: .45; }
+.enviar:active:not(:disabled) { transform: scale(.94); }
+/* Al escribir se oculta la barra de pestañas, para dejar más espacio sobre el teclado. */
+.pie.escribiendo .navegacion { display: none; }
+.pie.escribiendo .redactar { padding-bottom: calc(8px + env(safe-area-inset-bottom)); }

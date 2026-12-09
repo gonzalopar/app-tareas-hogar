@@ -77,7 +77,8 @@ export function useDatos(activo: boolean) {
     let t: ReturnType<typeof setTimeout> | undefined
     const programar = () => { clearTimeout(t); t = setTimeout(() => void recargar(), 300) }
     const canal = supabase.channel('hogar')
-      .on('postgres_changes', { event: '*', schema: 'public' }, programar)
+      // Los mensajes del chat se sincronizan aparte (lib/mensajes.ts): no recargan todo.
+      .on('postgres_changes', { event: '*', schema: 'public' }, p => { if (p.table !== 'mensajes') programar() })
       .subscribe()
     const alVolver = () => { if (document.visibilityState === 'visible') void recargar() }
     document.addEventListener('visibilitychange', alVolver)

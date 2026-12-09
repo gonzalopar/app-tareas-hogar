@@ -13,6 +13,7 @@ App web instalable (PWA) para repartir las tareas de la casa entre dos perfiles,
 - **Premios**: recompensas con un costo en puntos. El saldo canjeable es todo lo ganado (menos las restas manuales) menos lo ya canjeado; canjear no altera los puntajes semanales. Un canje se puede anular durante 24 h.
 - **Historial**: gráfico de puntos por semana (últimas 8) y por mes (últimos 6).
 - **Recordatorios push** (función `avisos`, cada 15 min): tarea diaria sin completar a las 20:00, semanal el domingo a las 18:00, mensual el último día a las 10:00. **Resumen** el domingo a las 22:00 con el ganador y lo no cumplido; también aparece en la app hasta 3 días después del cierre.
+- **Mensajes** (migración 007): pestaña de chat entre los dos perfiles, al estilo WhatsApp. Burbujas por día, ✓ enviado y ✓✓ leído, contador de no leídos en la pestaña y en el ícono de la app. Al enviar, la app llama a la función `avisos` con la sesión del hogar y el otro teléfono recibe una notificación con el nombre de quien escribe y el texto; varios mensajes seguidos se agrupan en una sola notificación. Si el chat ya está abierto en pantalla no se notifica. Tocar la notificación abre la pestaña Mensajes. Requiere tener activadas las notificaciones en ese teléfono.
 - La semana **cierra los domingos a las 22:00** hora de Chile. El historial de semanas cerradas queda en la pestaña Puntajes.
 - El Excel se carga desde la app (pestaña Lista → Cargar Excel). Primera fila: `Tarea | Periodicidad | Puntos`. Las tareas con el mismo nombre se actualizan, las nuevas se agregan y no se borra nada.
 
