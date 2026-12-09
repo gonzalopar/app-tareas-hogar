@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import type { Session } from '@supabase/supabase-js'
 import { configurado, supabase } from './lib/supabase.ts'
 import { avisarCambio, useDatos, type Datos, type Perfil } from './lib/datos.ts'
@@ -8,6 +8,7 @@ import { PERIODICIDADES, claveAPedido, mesDe, periodoDe, type Periodicidad, type
 import { completadaEnPeriodoActual, movimientos, porVez, saldo, semanasCerradas, totalesEntre, totalesSemana, type Completada, type Ajuste, type Movimiento, type Recompensa, type Tarea } from './lib/puntaje.ts'
 import { ZONA, semanaAnterior, semanaDe, type Semana } from './lib/semana.ts'
 import { activarAvisos, desactivarAvisos, pushDisponible, reasignarAvisos, suscripcionActual } from './lib/push.ts'
+import { useMensajes, type Mensaje } from './lib/mensajes.ts'
 import { Grafico } from './Grafico.tsx'
 import { Icono } from './Icono.tsx'
 import './App.css'
@@ -133,16 +134,50 @@ function Campo({ etiqueta, children }: { etiqueta: string; children: ReactNode }
   return <label className="campo"><span>{etiqueta}</span>{children}</label>
 }
 
-type Pestana = 'mias' | 'lista' | 'puntajes' | 'premios'
+type Pestana = 'mias' | 'lista' | 'puntajes' | 'premios' | 'mensajes'
+const PESTANAS: Pestana[] = ['mias', 'lista', 'puntajes', 'premios', 'mensajes']
+/** La pestaña va en la dirección (#mensajes): así una notificación abre el chat y el service worker sabe si está a la vista. */
+const pestanaInicial = (): Pestana => PESTANAS.find(p => '#' + p === location.hash) ?? 'mias'
 type Hoja = { tipo: 'editar'; tarea: Tarea | null } | { tipo: 'excel' } | { tipo: 'perfil' } | { tipo: 'recompensa'; r: Recompensa | null } | { tipo: 'ajuste'; clase: Ajuste['tipo'] } | null
 
 function Hogar() {
   const { datos, error, cargando, recargar } = useDatos(true)
   const [perfilId, setPerfilId] = useState<number | null>(() => Number(localStorage.getItem('perfil')) || null)
-  const [pestana, setPestana] = useState<Pestana>('mias')
+  const [pestana, setPestanaEstado] = useState<Pestana>(pestanaInicial)
   const [hoja, setHoja] = useState<Hoja>(null)
   const ahora = useAhora()
   const [tema, setTema] = useTema()
+  const chat = useMensajes()
+  const [escribiendo, setEscribiendo] = useState(false)
+  const pie = useRef<HTMLDivElement>(null)
+
+  const setPestana = (p: Pestana) => {
+    setPestanaEstado(p)
+    history.replaceState(history.state, '', location.pathname + location.search + (p === 'mias' ? '' : '#' + p))
+    if (p !== 'mensajes') setEscribiendo(false)
+  }
+  // Tocar una notificación de mensaje con la app ya abierta.
+  useEffect(() => {
+    if (!('serviceWorker' in navigator)) return
+    const alRecibir = (e: MessageEvent) => { if (e.data?.abrir === 'mensajes') setPestana('mensajes') }
+    navigator.serviceWorker.addEventListener('message', alRecibir)
+    return () => navigator.serviceWorker.removeEventListener('message', alRecibir)
+  }, [])
+  // Alto real de la barra inferior (cambia con el cuadro de texto del chat).
+  useLayoutEffect(() => {
+    const el = pie.current
+    if (!el) return
+    const ro = new ResizeObserver(() => document.documentElement.style.setProperty('--pie', el.offsetHeight + 'px'))
+    ro.observe(el)
+    return () => ro.disconnect()
+  })
+  const noLeidos = chat.mensajes.filter(m => m.para_id === perfilId && !m.leido_en).length
+  // Número sobre el ícono de la app, como WhatsApp.
+  useEffect(() => {
+    const n = navigator as Navigator & { setAppBadge?: (n?: number) => Promise<void>; clearAppBadge?: () => Promise<void> }
+    if (noLeidos > 0) void n.setAppBadge?.(noLeidos).catch(() => {})
+    else void n.clearAppBadge?.().catch(() => {})
+  }, [noLeidos])
 
   const elegir = (id: number | null) => {
     setPerfilId(id)
@@ -158,12 +193,15 @@ function Hogar() {
 
   const avisos = datos.solicitudes.filter(x => x.estado === 'pendiente' && x.destinatario_id === perfil.id).length
     + datos.ajustes.filter(a => a.estado === 'pendiente' && a.perfil_id !== perfil.id).length
-  const titulos: Record<Pestana, string> = { mias: 'Mis tareas', lista: 'Todas las tareas', puntajes: 'Puntajes', premios: 'Premios' }
+  const otro = datos.perfiles.find(p => p.id !== perfil.id)!
+  const titulos: Record<Pestana, string> = { mias: 'Mis tareas', lista: 'Todas las tareas', puntajes: 'Puntajes', premios: 'Premios', mensajes: otro.nombre }
 
   return (
     <div className="app">
       <header className="barra">
-        <img className="logo-barra" src="logo.webp" alt="" width={60} height={36} />
+        {pestana === 'mensajes'
+          ? <span className="avatar-barra"><Avatar perfil={otro} /></span>
+          : <img className="logo-barra" src="logo.webp" alt="" width={60} height={36} />}
         <h1>{titulos[pestana]}</h1>
         {pestana === 'lista' && (
           <button className="icono-boton" aria-label="Cargar Excel" onClick={() => setHoja({ tipo: 'excel' })}><Icono n="subir" /></button>
@@ -171,11 +209,12 @@ function Hogar() {
         <button className="icono-boton" aria-label="Perfil" onClick={() => setHoja({ tipo: 'perfil' })}><Avatar perfil={perfil} /></button>
       </header>
 
-      <main className="contenido">
+      <main className={`contenido${pestana === 'mensajes' ? ' chat' : ''}`}>
         {pestana === 'mias' && <MisTareas datos={datos} perfil={perfil} ahora={ahora} irALista={() => setPestana('lista')} />}
         {pestana === 'lista' && <Lista datos={datos} perfil={perfil} ahora={ahora} editar={t => setHoja({ tipo: 'editar', tarea: t })} />}
         {pestana === 'puntajes' && <Puntajes datos={datos} perfil={perfil} ahora={ahora} ajustar={clase => setHoja({ tipo: 'ajuste', clase })} />}
         {pestana === 'premios' && <Premios datos={datos} perfil={perfil} ahora={ahora} editar={r => setHoja({ tipo: 'recompensa', r })} />}
+        {pestana === 'mensajes' && <Chat chat={chat} perfil={perfil} otro={otro} />}
       </main>
 
       {pestana === 'premios' && datos.premios && (
@@ -185,14 +224,22 @@ function Hogar() {
         <button className="fab" onClick={() => setHoja({ tipo: 'editar', tarea: null })}><Icono n="mas" /> Nueva</button>
       )}
 
-      <nav className="navegacion">
-        {([['mias', 'tareas', 'Mis tareas'], ['lista', 'lista', 'Tareas'], ['puntajes', 'trofeo', 'Puntajes'], ['premios', 'regalo', 'Premios']] as const).map(([id, ic, txt]) => (
-          <button key={id} className={pestana === id ? 'activa' : ''} onClick={() => setPestana(id)}>
-            <span className="pildora"><Icono n={ic} />{id === 'mias' && avisos > 0 && <span className="insignia">{avisos}</span>}</span>
-            <span>{txt}</span>
-          </button>
-        ))}
-      </nav>
+      <div className={`pie${escribiendo ? ' escribiendo' : ''}`} ref={pie}>
+        {pestana === 'mensajes' && chat.disponible && (
+          <Redactar enviar={t => chat.enviar(perfil.id, otro.id, t)} enfocado={setEscribiendo} />
+        )}
+        <nav className="navegacion">
+          {([['mias', 'tareas', 'Mis tareas'], ['lista', 'lista', 'Tareas'], ['puntajes', 'trofeo', 'Puntajes'], ['premios', 'regalo', 'Premios'], ['mensajes', 'chat', 'Mensajes']] as const).map(([id, ic, txt]) => {
+            const n = id === 'mias' ? avisos : id === 'mensajes' ? noLeidos : 0
+            return (
+              <button key={id} className={pestana === id ? 'activa' : ''} onClick={() => setPestana(id)}>
+                <span className="pildora"><Icono n={ic} />{n > 0 && <span className="insignia">{n}</span>}</span>
+                <span>{txt}</span>
+              </button>
+            )
+          })}
+        </nav>
+      </div>
 
       {hoja?.tipo === 'editar' && <EditarTarea tarea={hoja.tarea} datos={datos} cerrar={() => setHoja(null)} />}
       {hoja?.tipo === 'excel' && <ImportarExcel datos={datos} cerrar={() => setHoja(null)} />}
@@ -254,6 +301,117 @@ function ElegirPerfil({ perfiles, elegir }: { perfiles: Perfil[]; elegir: (id: n
         ))}
       </div>
     </Centro>
+  )
+}
+
+/* ---------- Mensajes ---------- */
+
+const fmtClaveDia = new Intl.DateTimeFormat('en-CA', { timeZone: ZONA, year: 'numeric', month: '2-digit', day: '2-digit' })
+
+function etiquetaDia(clave: string, ahora: Date) {
+  if (clave === fmtClaveDia.format(ahora)) return 'Hoy'
+  if (clave === fmtClaveDia.format(new Date(ahora.getTime() - 86400000))) return 'Ayer'
+  return fmtCorta.format(new Date(clave + 'T12:00:00'))
+}
+
+function Chat({ chat, perfil, otro }: { chat: ReturnType<typeof useMensajes>; perfil: Perfil; otro: Perfil }) {
+  const { mensajes, disponible, error, marcarLeidos } = chat
+  const cerca = useRef(true)
+  const primera = useRef(true)
+  const pendientes = mensajes.some(m => m.para_id === perfil.id && !m.leido_en)
+
+  // Con el chat a la vista, lo recibido queda leído (✓✓ en el otro teléfono).
+  useEffect(() => {
+    const leer = () => { if (pendientes && document.visibilityState === 'visible') void marcarLeidos(perfil.id) }
+    leer()
+    document.addEventListener('visibilitychange', leer)
+    return () => document.removeEventListener('visibilitychange', leer)
+  }, [pendientes, perfil.id, marcarLeidos])
+
+  // Recuerda si el usuario está al final de la conversación.
+  useEffect(() => {
+    const alMover = () => { cerca.current = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 160 }
+    window.addEventListener('scroll', alMover, { passive: true })
+    return () => window.removeEventListener('scroll', alMover)
+  }, [])
+
+  // Al abrir, al final. Con un mensaje nuevo, baja si estaba al final o si lo envió este perfil.
+  const ultimo = mensajes.at(-1)
+  useLayoutEffect(() => {
+    if (!ultimo) return
+    if (primera.current || cerca.current || ultimo.de_id === perfil.id) {
+      window.scrollTo({ top: document.documentElement.scrollHeight, behavior: primera.current ? 'instant' : 'smooth' })
+      primera.current = false
+    }
+  }, [ultimo?.id, perfil.id])
+
+  if (!disponible) return <div className="vacio"><Icono n="chat" /><p>Los mensajes estarán disponibles cuando se actualice la base de datos.</p></div>
+  if (mensajes.length === 0) return (
+    <div className="vacio"><Icono n="chat" /><p>Aún no hay mensajes con {otro.nombre}.<br />Escribe el primero abajo.</p>{error && <p className="error">{error}</p>}</div>
+  )
+
+  const ahora = new Date()
+  const filas: ReactNode[] = []
+  let dia = ''
+  mensajes.forEach((m: Mensaje, i) => {
+    const fecha = new Date(m.creado_en)
+    const clave = fmtClaveDia.format(fecha)
+    if (clave !== dia) { dia = clave; filas.push(<li key={'d' + clave} className="dia-chat"><span>{etiquetaDia(clave, ahora)}</span></li>) }
+    const mio = m.de_id === perfil.id
+    const sigue = mensajes[i - 1]?.de_id === m.de_id && fmtClaveDia.format(new Date(mensajes[i - 1].creado_en)) === clave
+    filas.push(
+      <li key={m.id} className={`burbuja ${mio ? 'mia' : 'suya'}${sigue ? ' sigue' : ''}`}>
+        <span className="burbuja-texto">{m.texto}</span>
+        <span className="burbuja-hora">
+          {fmtHora.format(fecha)}
+          {mio && <span className={`visto${m.leido_en ? ' leido' : ''}`} aria-label={m.leido_en ? 'Leído' : 'Enviado'}><Icono n={m.leido_en ? 'leido' : 'check'} /></span>}
+        </span>
+      </li>,
+    )
+  })
+  return (
+    <>
+      <ul className="conversacion">{filas}</ul>
+      {error && <p className="error">{error}</p>}
+    </>
+  )
+}
+
+function Redactar({ enviar, enfocado }: { enviar: (texto: string) => Promise<string | null>; enfocado: (si: boolean) => void }) {
+  const [texto, setTexto] = useState('')
+  const [error, setError] = useState<string | null>(null)
+  const [enviando, setEnviando] = useState(false)
+  const campo = useRef<HTMLTextAreaElement>(null)
+
+  // Crece con el texto hasta ~5 líneas.
+  useLayoutEffect(() => {
+    const el = campo.current
+    if (!el) return
+    el.style.height = 'auto'
+    el.style.height = Math.min(el.scrollHeight, 132) + 'px'
+  }, [texto])
+
+  const mandar = async () => {
+    if (!texto.trim() || enviando) return
+    setEnviando(true)
+    const e = await enviar(texto)
+    setEnviando(false)
+    setError(e)
+    if (!e) setTexto('')
+    campo.current?.focus()
+  }
+  return (
+    <div className="redactar">
+      {error && <p className="error">{error}</p>}
+      <div className="redactar-fila">
+        <textarea ref={campo} rows={1} value={texto} placeholder="Mensaje" aria-label="Mensaje" maxLength={4000}
+          onChange={e => setTexto(e.target.value)} onFocus={() => enfocado(true)} onBlur={() => enfocado(false)}
+          onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !matchMedia('(pointer: coarse)').matches) { e.preventDefault(); void mandar() } }} />
+        {/* pointerdown sin foco: el teclado no se cierra al enviar */}
+        <button className="enviar" aria-label="Enviar" disabled={!texto.trim() || enviando}
+          onPointerDown={e => e.preventDefault()} onClick={() => void mandar()}><Icono n="enviar" /></button>
+      </div>
+    </div>
   )
 }
 
@@ -807,7 +965,7 @@ function Avisos({ perfil }: { perfil: Perfil }) {
     <>
       <button className="opcion" disabled={ocupado || activo === null} onClick={() => void alternar()}>
         <Icono n="campana" />
-        <span>{activo ? 'Recordatorios activados en este teléfono' : 'Activar recordatorios en este teléfono'}</span>
+        <span>{activo ? 'Notificaciones activadas en este teléfono (recordatorios y mensajes)' : 'Activar notificaciones en este teléfono (recordatorios y mensajes)'}</span>
         {activo && <Icono n="check" />}
       </button>
       {msg && <p className="error">{msg}</p>}

@@ -659,12 +659,66 @@ async function borrarSuscripcion(endpoint) {
 }
 var HORAS_ANTES = { diario: 4, semanal: 4, quincenal: 4, mensual: 14, a_pedido: 0 };
 var fmtHora = new Intl.DateTimeFormat("es-CL", { timeZone: "America/Santiago", hour: "2-digit", minute: "2-digit" });
+var CORS = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS"
+};
+var responder = (cuerpo, status = 200) => new Response(JSON.stringify(cuerpo), { status, headers: { ...CORS, "Content-Type": "application/json" } });
+var servidorPush = async () => webpush.ApplicationServer.new({
+  contactInformation: "mailto:avisos@example.invalid",
+  vapidKeys: await webpush.importVapidKeys(JSON.parse(Deno.env.get("VAPID_KEYS")))
+});
+async function empujar(app, suscripciones, perfilId, datos, ttl) {
+  const ok = [];
+  for (const s of suscripciones.filter((x) => perfilId === null || x.perfil_id === perfilId)) {
+    try {
+      const sub = app.subscribe({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } });
+      await sub.pushTextMessage(JSON.stringify(datos), { ttl, urgency: webpush.Urgency.High });
+      ok.push(s.perfil_id);
+    } catch (e) {
+      if (e instanceof webpush.PushMessageError && (e.isGone() || e.response.status === 404)) await borrarSuscripcion(s.endpoint);
+      else console.error("push", e);
+    }
+  }
+  return ok;
+}
+async function avisarMensaje(req) {
+  const auth = req.headers.get("Authorization") ?? "";
+  const usuario = await fetch(`${URL_BASE}/auth/v1/user`, { headers: { apikey: CLAVE, Authorization: auth } });
+  if (!usuario.ok) return responder({ error: "no autorizado" }, 401);
+  let id;
+  try {
+    id = Number((await req.json()).mensaje);
+  } catch {
+    return responder({ error: "cuerpo inv\xE1lido" }, 400);
+  }
+  if (!Number.isInteger(id) || id <= 0) return responder({ error: "mensaje inv\xE1lido" }, 400);
+  const [m] = await leer("mensajes", `select=id,de_id,para_id,texto&id=eq.${id}`);
+  if (!m) return responder({ error: "no existe" }, 404);
+  if (!await marcar(`m|${m.id}`)) return responder({ ok: true, repetido: true });
+  const [perfiles, suscripciones] = await Promise.all([
+    leer("perfiles"),
+    leer("suscripciones", `select=*&perfil_id=eq.${m.para_id}`)
+  ]);
+  const de = perfiles.find((p) => p.id === m.de_id)?.nombre ?? "Mensaje nuevo";
+  const texto = m.texto.length > 300 ? m.texto.slice(0, 299) + "\u2026" : m.texto;
+  const enviados = await empujar(
+    await servidorPush(),
+    suscripciones,
+    m.para_id,
+    { titulo: de, cuerpo: texto, etiqueta: `mensaje-${m.de_id}`, tipo: "mensaje", abrir: "mensajes" },
+    24 * 3600
+  );
+  return responder({ ok: true, enviados: enviados.length });
+}
 Deno.serve(async (req) => {
-  if (req.headers.get("x-cron-secret") !== Deno.env.get("CRON_SECRET")) return new Response("no autorizado", { status: 401 });
-  const app = await webpush.ApplicationServer.new({
-    contactInformation: "mailto:avisos@example.invalid",
-    vapidKeys: await webpush.importVapidKeys(JSON.parse(Deno.env.get("VAPID_KEYS")))
-  });
+  if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
+  if (req.headers.get("x-cron-secret") !== Deno.env.get("CRON_SECRET")) {
+    if (req.method === "POST" && req.headers.get("Authorization")) return await avisarMensaje(req);
+    return new Response("no autorizado", { status: 401 });
+  }
+  const app = await servidorPush();
   const ahora = Deno.env.get("AHORA_PRUEBA") ? new Date(Deno.env.get("AHORA_PRUEBA")) : /* @__PURE__ */ new Date();
   const desde = new Date(ahora.getTime() - 45 * 864e5).toISOString();
   const [perfiles, tareas, selecciones, completadas, suscripciones] = await Promise.all([
@@ -677,16 +731,7 @@ Deno.serve(async (req) => {
   const nombre = (id) => perfiles.find((p) => p.id === id)?.nombre ?? "?";
   const enviados = [];
   async function enviar(perfilId, titulo, cuerpo, etiqueta) {
-    for (const s of suscripciones.filter((x) => perfilId === null || x.perfil_id === perfilId)) {
-      try {
-        const sub = app.subscribe({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } });
-        await sub.pushTextMessage(JSON.stringify({ titulo, cuerpo, etiqueta }), { ttl: 6 * 3600, urgency: webpush.Urgency.High });
-        enviados.push(`${etiqueta} \u2192 ${nombre(s.perfil_id)}`);
-      } catch (e) {
-        if (e instanceof webpush.PushMessageError && (e.isGone() || e.response.status === 404)) await borrarSuscripcion(s.endpoint);
-        else console.error("push", e);
-      }
-    }
+    for (const id of await empujar(app, suscripciones, perfilId, { titulo, cuerpo, etiqueta }, 6 * 3600)) enviados.push(`${etiqueta} \u2192 ${nombre(id)}`);
   }
   const hechas = new Set(completadas.map((c) => `${c.tarea_id}|${c.periodo}`));
   for (const p of perfiles) {
