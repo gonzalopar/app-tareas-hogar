@@ -2,7 +2,46 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { supabase } from './supabase.ts'
 import { DEMO } from './demo.ts'
 
-export interface Mensaje { id: number; de_id: number; para_id: number; texto: string; creado_en: string; leido_en: string | null }
+export interface Mensaje {
+  id: number; de_id: number; para_id: number; texto: string; creado_en: string; leido_en: string | null
+  /** Ruta de la foto en el depósito privado "fotos" (migración 010), o null. */
+  foto?: string | null
+  /** true cuando la foto ya se borró (duran 1 hora). */
+  foto_vencida?: boolean
+}
+
+/** Las fotos del chat se borran 1 hora después de enviadas. */
+export const DURACION_FOTO = 3600_000
+export const fotoVencida = (m: Mensaje, ahora = Date.now()) =>
+  Boolean(m.foto_vencida) || (Boolean(m.foto) && ahora - new Date(m.creado_en).getTime() > DURACION_FOTO)
+
+/** Reduce la foto (lado mayor 1600 px, JPEG) antes de subirla: ahorra datos y quita los metadatos (ubicación GPS). */
+export async function comprimirFoto(archivo: File, lado = 1600, calidad = 0.82): Promise<Blob> {
+  const img = await createImageBitmap(archivo, { imageOrientation: 'from-image' })
+  const k = Math.min(1, lado / Math.max(img.width, img.height))
+  const c = document.createElement('canvas')
+  c.width = Math.round(img.width * k); c.height = Math.round(img.height * k)
+  c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height)
+  img.close()
+  return await new Promise((ok, mal) => c.toBlob(b => b ? ok(b) : mal(new Error('No se pudo procesar la foto')), 'image/jpeg', calidad))
+}
+
+/** Enlaces firmados (1 h) para mostrar las fotos del depósito privado. Pide solo las que faltan. */
+const enlaces = new Map<string, { url: string; vence: number }>()
+export function useEnlacesFotos(rutas: string[]) {
+  const [, refrescar] = useState(0)
+  const clave = rutas.join('|')
+  useEffect(() => {
+    const ahora = Date.now()
+    const faltan = rutas.filter(r => !r.startsWith('demo:') && !r.startsWith('blob:') && !((enlaces.get(r)?.vence ?? 0) > ahora + 60_000))
+    if (faltan.length === 0) return
+    void supabase.storage.from('fotos').createSignedUrls(faltan, 3600).then(({ data }) => {
+      for (const d of data ?? []) if (d.path && d.signedUrl) enlaces.set(d.path, { url: d.signedUrl, vence: Date.now() + 3600_000 })
+      refrescar(n => n + 1)
+    })
+  }, [clave]) // eslint-disable-line react-hooks/exhaustive-deps
+  return (ruta: string) => ruta.startsWith('demo:') ? ruta.slice(5) : ruta.startsWith('blob:') ? ruta : enlaces.get(ruta)?.url
+}
 
 /** Cuántos mensajes recientes se cargan (los más antiguos quedan en la base). */
 export const LIMITE = 500
@@ -13,13 +52,15 @@ function demoMensajes(): Mensaje[] {
     id, de_id: de, para_id: de === 1 ? 2 : 1, texto,
     creado_en: new Date(ahora - horas * 3600000).toISOString(), leido_en: leido ? new Date(ahora - horas * 3600000 + 60000).toISOString() : null,
   })
-  return [
+  return unir([], [
     m(1, 2, 27, '¿Compraste detergente?'),
     m(2, 1, 26.9, 'Sí, quedó en la despensa'),
     m(3, 2, 26.8, 'Gracias 🙌'),
     m(4, 1, 1.2, 'Hoy saco yo la basura, tú riega las plantas'),
+    { ...m(7, 1, 26, ''), foto_vencida: true },
+    { ...m(6, 2, 0.4, 'Mira cómo quedó el living 😍'), foto: 'demo:logo.webp' },
     m(5, 2, 0.3, 'Dale. ¿Cocinamos juntos a la noche?', false),
-  ]
+  ])
 }
 
 /** Ordena por fecha y quita duplicados (un mensaje puede llegar por la inserción propia y por tiempo real). */
@@ -65,14 +106,20 @@ export function useMensajes() {
   }, [recargar])
 
   /** Guarda el mensaje; la base de datos avisa al otro perfil. */
-  const enviar = useCallback(async (de: number, para: number, texto: string): Promise<string | null> => {
+  const enviar = useCallback(async (de: number, para: number, texto: string, foto?: Blob): Promise<string | null> => {
     texto = texto.trim()
-    if (!texto) return null
+    if (!texto && !foto) return null
     if (DEMO) {
-      const m: Mensaje = { id: Date.now(), de_id: de, para_id: para, texto, creado_en: new Date().toISOString(), leido_en: null }
+      const m: Mensaje = { id: Date.now(), de_id: de, para_id: para, texto, creado_en: new Date().toISOString(), leido_en: null, foto: foto ? URL.createObjectURL(foto) : null }
       demo.current = unir(demo.current, [m]); setMensajes([...demo.current]); return null
     }
-    const r = await supabase.from('mensajes').insert({ de_id: de, para_id: para, texto }).select().single()
+    let ruta: string | null = null
+    if (foto) {
+      ruta = `chat/${new Date().toISOString().slice(0, 7)}/${crypto.randomUUID()}.jpg`
+      const sub = await supabase.storage.from('fotos').upload(ruta, foto, { contentType: 'image/jpeg' })
+      if (sub.error) return 'No se pudo subir la foto: ' + sub.error.message
+    }
+    const r = await supabase.from('mensajes').insert({ de_id: de, para_id: para, texto, ...(ruta ? { foto: ruta } : {}) }).select().single()
     if (r.error) return r.error.message
     // La notificación al otro teléfono la pide la base de datos al guardar el mensaje (migración 008).
     setMensajes(ms => unir(ms, [r.data as Mensaje]))

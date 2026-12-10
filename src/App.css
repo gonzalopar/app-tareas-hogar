@@ -358,3 +358,25 @@ html[data-tema='oscuro'] .burbuja.mia { background: var(--contenedor); color: va
 .peli-confirmar { display: flex; }
 .ruleta-tarjeta { position: relative; }
 .ruleta-tarjeta .sonido { position: absolute; top: 8px; right: 8px; z-index: 1; }
+
+/* ---------- Fotos en el chat ---------- */
+.burbuja.con-foto { padding: 4px 4px 5px; flex-direction: column; align-items: stretch; max-width: 78%; }
+.burbuja.con-foto .burbuja-texto { padding: 4px 8px 0; }
+.burbuja.con-foto .burbuja-hora { padding: 0 6px; }
+.foto-chat { display: block; border-radius: 12px; overflow: hidden; line-height: 0; }
+.foto-chat img { width: 100%; max-height: 340px; object-fit: cover; display: block; min-width: 160px; }
+.foto-chat.cargando { width: 220px; height: 220px; background: var(--superficie2); animation: pulso 1.2s ease-in-out infinite; }
+@keyframes pulso { 50% { opacity: .5; } }
+.visor { position: fixed; inset: 0; z-index: 20; background: #000e; display: grid; place-items: center; animation: aparece .15s; }
+.visor img { max-width: 100vw; max-height: 100dvh; object-fit: contain; }
+.visor-cerrar { position: absolute; top: calc(env(safe-area-inset-top) + 8px); right: 8px; color: #fff; }
+.adjuntar { width: 44px; height: 48px; display: grid; place-items: center; color: var(--texto2); flex: none; }
+.adjuntar:disabled { opacity: .4; }
+.foto-previa { position: relative; align-self: flex-start; margin-left: 52px; }
+.foto-previa img { height: 120px; max-width: 220px; object-fit: cover; border-radius: 12px; display: block; border: 1px solid var(--contorno); }
+.foto-previa .icono-boton { position: absolute; top: 4px; right: 4px; background: #000a; color: #fff; }
+.foto-subiendo { position: absolute; left: 8px; bottom: 8px; font-size: 12px; color: #fff; background: #000a; padding: 2px 8px; border-radius: 8px; }
+.foto-vencida { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; font-style: italic; color: var(--texto2); width: 100%; }
+.burbuja.mia .foto-vencida { color: inherit; opacity: .75; }
+.foto-vencida .ic { width: 18px; height: 18px; }
+.foto-aviso { display: block; font-size: 12px; color: var(--texto2); margin-top: 4px; }

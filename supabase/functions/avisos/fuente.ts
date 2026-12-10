@@ -77,14 +77,23 @@ async function empujar(app: webpush.ApplicationServer, suscripciones: Suscripcio
   return ok
 }
 
-interface Mensaje { id: number; de_id: number; para_id: number; texto: string; creado_en: string }
+interface Mensaje { id: number; de_id: number; para_id: number; texto: string; creado_en: string; foto: string | null }
+
+/** Enlace firmado (1 h, lo que dura la foto) a una foto del depósito privado, para mostrarla en la notificación. */
+async function enlaceFoto(ruta: string): Promise<string | undefined> {
+  const r = await fetch(`${URL_BASE}/storage/v1/object/sign/fotos/${ruta.split('/').map(encodeURIComponent).join('/')}`,
+    { method: 'POST', headers: H, body: JSON.stringify({ expiresIn: 3600 }) })
+  if (!r.ok) { console.error('foto', r.status, await r.text()); return undefined }
+  const { signedURL } = await r.json()
+  return signedURL ? `${URL_BASE}/storage/v1${signedURL}` : undefined
+}
 
 /** Notificación de un mensaje nuevo del chat. Solo para la sesión del hogar (usuario autenticado). */
 async function avisarMensaje(req: Request): Promise<Response> {
   let id: number
   try { id = Number((await req.json()).mensaje) } catch { return responder({ error: 'cuerpo inválido' }, 400) }
   if (!Number.isInteger(id) || id <= 0) return responder({ error: 'mensaje inválido' }, 400)
-  const [m] = await leer<Mensaje>('mensajes', `select=id,de_id,para_id,texto,creado_en&id=eq.${id}`)
+  const [m] = await leer<Mensaje>('mensajes', `select=*&id=eq.${id}`)
   if (!m) return responder({ error: 'no existe' }, 404)
   // Solo mensajes recién enviados y una sola vez cada uno.
   if (Date.now() - new Date(m.creado_en).getTime() > 10 * 60000) return responder({ ok: true, antiguo: true })
@@ -94,11 +103,26 @@ async function avisarMensaje(req: Request): Promise<Response> {
     leer<Suscripcion>('suscripciones', `select=*&perfil_id=eq.${m.para_id}`),
   ])
   const de = perfiles.find(p => p.id === m.de_id)?.nombre ?? 'Mensaje nuevo'
-  const texto = m.texto.length > 300 ? m.texto.slice(0, 299) + '…' : m.texto
+  const t = m.texto.trim()
+  const texto = m.foto ? (t ? `📷 ${t}` : '📷 Foto') : t
+  const imagen = m.foto ? await enlaceFoto(m.foto) : undefined
   const enviados = await empujar(await servidorPush(), suscripciones, m.para_id,
-    { titulo: de, cuerpo: texto, etiqueta: `mensaje-${m.de_id}`, tipo: 'mensaje', abrir: 'mensajes' }, 24 * 3600)
+    { titulo: de, cuerpo: texto.length > 300 ? texto.slice(0, 299) + '…' : texto, imagen, etiqueta: `mensaje-${m.de_id}`, tipo: 'mensaje', abrir: 'mensajes' }, 24 * 3600)
   console.log(`mensaje ${m.id}: ${suscripciones.length} teléfono(s) de ${m.para_id}, ${enviados.length} enviado(s)`)
   return responder({ ok: true, telefonos: suscripciones.length, enviados: enviados.length })
+}
+
+/** Las fotos del chat duran 1 hora: se borran del depósito y el mensaje queda como "Foto expirada". */
+async function borrarFotosVencidas() {
+  const limite = new Date(Date.now() - 3600_000).toISOString()
+  const viejas = await leer<{ id: number; foto: string }>('mensajes', `select=id,foto&foto=not.is.null&creado_en=lt.${limite}&limit=200`)
+  if (viejas.length === 0) return
+  const r = await fetch(`${URL_BASE}/storage/v1/object/fotos`, { method: 'DELETE', headers: H, body: JSON.stringify({ prefixes: viejas.map(v => v.foto) }) })
+  if (!r.ok) { console.error('borrar fotos', r.status, await r.text()); return }
+  const u = await fetch(`${URL_BASE}/rest/v1/mensajes?id=in.(${viejas.map(v => v.id).join(',')})`,
+    { method: 'PATCH', headers: { ...H, Prefer: 'return=minimal' }, body: JSON.stringify({ foto: null, foto_vencida: true }) })
+  if (!u.ok) console.error('mensajes', u.status, await u.text())
+  else console.log(`fotos borradas: ${viejas.length}`)
 }
 
 Deno.serve(async req => {
@@ -108,6 +132,7 @@ Deno.serve(async req => {
     return new Response('no autorizado', { status: 401 })
   }
 
+  await borrarFotosVencidas()
   const app = await servidorPush()
   // AHORA_PRUEBA solo para pruebas locales.
   const ahora = Deno.env.get('AHORA_PRUEBA') ? new Date(Deno.env.get('AHORA_PRUEBA')!) : new Date()
