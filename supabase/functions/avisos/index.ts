@@ -683,6 +683,18 @@ async function empujar(app, suscripciones, perfilId, datos, ttl) {
   }
   return ok;
 }
+async function enlaceFoto(ruta) {
+  const r = await fetch(
+    `${URL_BASE}/storage/v1/object/sign/fotos/${ruta.split("/").map(encodeURIComponent).join("/")}`,
+    { method: "POST", headers: H, body: JSON.stringify({ expiresIn: 3600 }) }
+  );
+  if (!r.ok) {
+    console.error("foto", r.status, await r.text());
+    return void 0;
+  }
+  const { signedURL } = await r.json();
+  return signedURL ? `${URL_BASE}/storage/v1${signedURL}` : void 0;
+}
 async function avisarMensaje(req) {
   let id;
   try {
@@ -691,7 +703,7 @@ async function avisarMensaje(req) {
     return responder({ error: "cuerpo inv\xE1lido" }, 400);
   }
   if (!Number.isInteger(id) || id <= 0) return responder({ error: "mensaje inv\xE1lido" }, 400);
-  const [m] = await leer("mensajes", `select=id,de_id,para_id,texto,creado_en&id=eq.${id}`);
+  const [m] = await leer("mensajes", `select=*&id=eq.${id}`);
   if (!m) return responder({ error: "no existe" }, 404);
   if (Date.now() - new Date(m.creado_en).getTime() > 10 * 6e4) return responder({ ok: true, antiguo: true });
   if (!await marcar(`m|${m.id}`)) return responder({ ok: true, repetido: true });
@@ -700,16 +712,34 @@ async function avisarMensaje(req) {
     leer("suscripciones", `select=*&perfil_id=eq.${m.para_id}`)
   ]);
   const de = perfiles.find((p) => p.id === m.de_id)?.nombre ?? "Mensaje nuevo";
-  const texto = m.texto.length > 300 ? m.texto.slice(0, 299) + "\u2026" : m.texto;
+  const t = m.texto.trim();
+  const texto = m.foto ? t ? `\u{1F4F7} ${t}` : "\u{1F4F7} Foto" : t;
+  const imagen = m.foto ? await enlaceFoto(m.foto) : void 0;
   const enviados = await empujar(
     await servidorPush(),
     suscripciones,
     m.para_id,
-    { titulo: de, cuerpo: texto, etiqueta: `mensaje-${m.de_id}`, tipo: "mensaje", abrir: "mensajes" },
+    { titulo: de, cuerpo: texto.length > 300 ? texto.slice(0, 299) + "\u2026" : texto, imagen, etiqueta: `mensaje-${m.de_id}`, tipo: "mensaje", abrir: "mensajes" },
     24 * 3600
   );
   console.log(`mensaje ${m.id}: ${suscripciones.length} tel\xE9fono(s) de ${m.para_id}, ${enviados.length} enviado(s)`);
   return responder({ ok: true, telefonos: suscripciones.length, enviados: enviados.length });
+}
+async function borrarFotosVencidas() {
+  const limite = new Date(Date.now() - 36e5).toISOString();
+  const viejas = await leer("mensajes", `select=id,foto&foto=not.is.null&creado_en=lt.${limite}&limit=200`);
+  if (viejas.length === 0) return;
+  const r = await fetch(`${URL_BASE}/storage/v1/object/fotos`, { method: "DELETE", headers: H, body: JSON.stringify({ prefixes: viejas.map((v) => v.foto) }) });
+  if (!r.ok) {
+    console.error("borrar fotos", r.status, await r.text());
+    return;
+  }
+  const u = await fetch(
+    `${URL_BASE}/rest/v1/mensajes?id=in.(${viejas.map((v) => v.id).join(",")})`,
+    { method: "PATCH", headers: { ...H, Prefer: "return=minimal" }, body: JSON.stringify({ foto: null, foto_vencida: true }) }
+  );
+  if (!u.ok) console.error("mensajes", u.status, await u.text());
+  else console.log(`fotos borradas: ${viejas.length}`);
 }
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
@@ -717,6 +747,7 @@ Deno.serve(async (req) => {
     if (req.method === "POST") return await avisarMensaje(req);
     return new Response("no autorizado", { status: 401 });
   }
+  await borrarFotosVencidas();
   const app = await servidorPush();
   const ahora = Deno.env.get("AHORA_PRUEBA") ? new Date(Deno.env.get("AHORA_PRUEBA")) : /* @__PURE__ */ new Date();
   const desde = new Date(ahora.getTime() - 45 * 864e5).toISOString();

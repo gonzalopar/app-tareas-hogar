@@ -8,7 +8,7 @@ import { PERIODICIDADES, claveAPedido, mesDe, periodoDe, type Periodicidad, type
 import { completadaEnPeriodoActual, movimientos, porVez, saldo, semanasCerradas, totalesEntre, totalesSemana, type Completada, type Ajuste, type Movimiento, type Recompensa, type Tarea } from './lib/puntaje.ts'
 import { ZONA, semanaAnterior, semanaDe, type Semana } from './lib/semana.ts'
 import { activarAvisos, desactivarAvisos, pushDisponible, reasignarAvisos, suscripcionActual } from './lib/push.ts'
-import { useMensajes, type Mensaje } from './lib/mensajes.ts'
+import { comprimirFoto, fotoVencida, useEnlacesFotos, useMensajes, type Mensaje } from './lib/mensajes.ts'
 import { Grafico } from './Grafico.tsx'
 import { Icono } from './Icono.tsx'
 import { Avatar } from './Avatar.tsx'
@@ -227,7 +227,7 @@ function Hogar() {
 
       <div className={`pie${escribiendo ? ' escribiendo' : ''}`} ref={pie}>
         {pestana === 'mensajes' && chat.disponible && (
-          <Redactar enviar={t => chat.enviar(perfil.id, otro.id, t)} enfocado={setEscribiendo} />
+          <Redactar enviar={(t, f) => chat.enviar(perfil.id, otro.id, t, f)} enfocado={setEscribiendo} />
         )}
         <nav className="navegacion">
           {([['mias', 'tareas', 'Mis tareas'], ['lista', 'lista', 'Tareas'], ['puntajes', 'trofeo', 'Puntajes'], ['premios', 'regalo', 'Premios'], ['peliculas', 'pelicula', 'Películas'], ['mensajes', 'chat', 'Mensajes']] as const).map(([id, ic, txt]) => {
@@ -320,6 +320,10 @@ function Chat({ chat, perfil, otro }: { chat: ReturnType<typeof useMensajes>; pe
   const cerca = useRef(true)
   const primera = useRef(true)
   const pendientes = mensajes.some(m => m.para_id === perfil.id && !m.leido_en)
+  const enlace = useEnlacesFotos(mensajes.flatMap(m => m.foto && !fotoVencida(m) ? [m.foto] : []))
+  const [viendo, setViendo] = useState<string | null>(null)
+  // Al cargar una foto la conversación crece: si estaba al final, sigue al final.
+  const alCargarFoto = () => { if (cerca.current) window.scrollTo({ top: document.documentElement.scrollHeight }) }
 
   // Con el chat a la vista, lo recibido queda leído (✓✓ en el otro teléfono).
   useEffect(() => {
@@ -361,9 +365,17 @@ function Chat({ chat, perfil, otro }: { chat: ReturnType<typeof useMensajes>; pe
     if (clave !== dia) { dia = clave; filas.push(<li key={'d' + clave} className="dia-chat"><span>{etiquetaDia(clave, ahora)}</span></li>) }
     const mio = m.de_id === perfil.id
     const sigue = mensajes[i - 1]?.de_id === m.de_id && fmtClaveDia.format(new Date(mensajes[i - 1].creado_en)) === clave
+    const vencida = fotoVencida(m)
     filas.push(
-      <li key={m.id} className={`burbuja ${mio ? 'mia' : 'suya'}${sigue ? ' sigue' : ''}`}>
-        <span className="burbuja-texto">{m.texto}</span>
+      <li key={m.id} className={`burbuja ${mio ? 'mia' : 'suya'}${sigue ? ' sigue' : ''}${m.foto && !vencida ? ' con-foto' : ''}`}>
+        {vencida && <span className="foto-vencida"><Icono n="camara" /> Foto expirada</span>}
+        {m.foto && !vencida && (() => {
+          const url = enlace(m.foto)
+          return url
+            ? <button className="foto-chat" onClick={() => setViendo(url)}><img src={url} alt="Foto" onLoad={alCargarFoto} /></button>
+            : <span className="foto-chat cargando" aria-label="Cargando foto" />
+        })()}
+        {m.texto && <span className="burbuja-texto">{m.texto}</span>}
         <span className="burbuja-hora">
           {fmtHora.format(fecha)}
           {mio && <span className={`visto${m.leido_en ? ' leido' : ''}`} aria-label={m.leido_en ? 'Leído' : 'Enviado'}><Icono n={m.leido_en ? 'leido' : 'check'} /></span>}
@@ -376,6 +388,12 @@ function Chat({ chat, perfil, otro }: { chat: ReturnType<typeof useMensajes>; pe
       {avisos}
       <ul className="conversacion">{filas}</ul>
       {error && <p className="error">{error}</p>}
+      {viendo && (
+        <div className="visor" onClick={() => setViendo(null)}>
+          <button className="icono-boton visor-cerrar" aria-label="Cerrar"><Icono n="cerrar" /></button>
+          <img src={viendo} alt="Foto" />
+        </div>
+      )}
     </>
   )
 }
@@ -418,11 +436,13 @@ function EstadoAvisos({ perfil, otro }: { perfil: Perfil; otro: Perfil }) {
   )
 }
 
-function Redactar({ enviar, enfocado }: { enviar: (texto: string) => Promise<string | null>; enfocado: (si: boolean) => void }) {
+function Redactar({ enviar, enfocado }: { enviar: (texto: string, foto?: Blob) => Promise<string | null>; enfocado: (si: boolean) => void }) {
   const [texto, setTexto] = useState('')
+  const [foto, setFoto] = useState<{ blob: Blob; url: string } | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [enviando, setEnviando] = useState(false)
   const campo = useRef<HTMLTextAreaElement>(null)
+  const selector = useRef<HTMLInputElement>(null)
 
   // Crece con el texto hasta ~5 líneas.
   useLayoutEffect(() => {
@@ -432,24 +452,46 @@ function Redactar({ enviar, enfocado }: { enviar: (texto: string) => Promise<str
     el.style.height = Math.min(el.scrollHeight, 132) + 'px'
   }, [texto])
 
+  const quitarFoto = () => { if (foto) URL.revokeObjectURL(foto.url); setFoto(null) }
+  const elegir = async (archivo: File | undefined) => {
+    if (!archivo) return
+    setError(null)
+    try {
+      const blob = await comprimirFoto(archivo)
+      quitarFoto()
+      setFoto({ blob, url: URL.createObjectURL(blob) })
+      campo.current?.focus()
+    } catch { setError('No se pudo abrir esa imagen.') }
+  }
   const mandar = async () => {
-    if (!texto.trim() || enviando) return
+    if ((!texto.trim() && !foto) || enviando) return
     setEnviando(true)
-    const e = await enviar(texto)
+    const e = await enviar(texto, foto?.blob)
     setEnviando(false)
     setError(e)
-    if (!e) setTexto('')
+    if (!e) { setTexto(''); setFoto(null) }
     campo.current?.focus()
   }
   return (
     <div className="redactar">
       {error && <p className="error">{error}</p>}
+      {foto && (
+        <div className="foto-previa">
+          <img src={foto.url} alt="Foto por enviar" />
+          <button className="icono-boton chico" aria-label="Quitar foto" disabled={enviando} onClick={quitarFoto}><Icono n="cerrar" /></button>
+          {enviando && <span className="foto-subiendo">Enviando…</span>}
+          <span className="foto-aviso">Se borrará 1 hora después de enviarla</span>
+        </div>
+      )}
       <div className="redactar-fila">
-        <textarea ref={campo} rows={1} value={texto} placeholder="Mensaje" aria-label="Mensaje" maxLength={4000}
+        <input ref={selector} type="file" accept="image/*" hidden onChange={e => { void elegir(e.target.files?.[0]); e.target.value = '' }} />
+        <button className="adjuntar" aria-label="Adjuntar foto" disabled={enviando}
+          onPointerDown={e => e.preventDefault()} onClick={() => selector.current?.click()}><Icono n="camara" /></button>
+        <textarea ref={campo} rows={1} value={texto} placeholder={foto ? 'Agrega un comentario' : 'Mensaje'} aria-label="Mensaje" maxLength={4000}
           onChange={e => setTexto(e.target.value)} onFocus={() => enfocado(true)} onBlur={() => enfocado(false)}
           onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !matchMedia('(pointer: coarse)').matches) { e.preventDefault(); void mandar() } }} />
         {/* pointerdown sin foco: el teclado no se cierra al enviar */}
-        <button className="enviar" aria-label="Enviar" disabled={!texto.trim() || enviando}
+        <button className="enviar" aria-label="Enviar" disabled={(!texto.trim() && !foto) || enviando}
           onPointerDown={e => e.preventDefault()} onClick={() => void mandar()}><Icono n="enviar" /></button>
       </div>
     </div>
