@@ -91,3 +91,12 @@ test('sugerencias: alterna entre lo que ella quiere y el banco', async () => {
   // Sin panoramas disponibles, igual sugiere el gusto.
   assert.equal(elegirSugerencia([], gustos, previa, ahora)?.tipo, 'gusto')
 })
+
+test('enlace de Google Calendar con invitado', async () => {
+  const { enlaceGoogleCalendar } = await import('./pololeo.ts')
+  const u = new URL(enlaceGoogleCalendar({ titulo: 'Cena', inicio: '2026-12-20T23:00:00.000Z', duracion_min: 120, lugar: 'Barrio Italia', notas: null }, ['el@example.com']))
+  assert.equal(u.searchParams.get('action'), 'TEMPLATE')
+  assert.equal(u.searchParams.get('dates'), '20261220T230000Z/20261221T010000Z')
+  assert.equal(u.searchParams.get('add'), 'el@example.com')
+  assert.equal(u.searchParams.get('location'), 'Barrio Italia')
+})

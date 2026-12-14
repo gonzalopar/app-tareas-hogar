@@ -3,7 +3,7 @@ import { supabase } from './supabase.ts'
 import { DEMO, demoDatos } from './demo.ts'
 import type { Ajuste, Canje, Completada, Recompensa, Seleccion, Solicitud, Tarea } from './puntaje.ts'
 
-export interface Perfil { id: number; nombre: string }
+export interface Perfil { id: number; nombre: string; correo?: string | null }
 export interface Datos {
   perfiles: Perfil[]; tareas: Tarea[]; selecciones: Seleccion[]; completadas: Completada[]
   solicitudes: Solicitud[]
