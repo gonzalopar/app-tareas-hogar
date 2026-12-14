@@ -12,6 +12,12 @@
     "funcion": "esbuild supabase/functions/avisos/fuente.ts --bundle --format=esm --platform=neutral --target=es2022 --external:jsr:* --banner:js=\"// Generado con npm run funcion desde fuente.ts. No editar a mano.\" --outfile=supabase/functions/avisos/index.ts"
   },
   "dependencies": {
+    "@fontsource/bebas-neue": "^5.3.1",
+    "@fontsource/cormorant-garamond": "^5.3.1",
+    "@fontsource/great-vibes": "^5.3.1",
+    "@fontsource/josefin-sans": "^5.3.1",
+    "@fontsource/oswald": "^5.3.1",
+    "@fontsource/space-mono": "^5.3.1",
     "@supabase/supabase-js": "^2.120.0",
     "date-fns": "4.4.0",
     "date-fns-tz": "3.2.0",

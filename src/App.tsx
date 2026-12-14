@@ -16,6 +16,9 @@ import { Peliculas } from './Peliculas.tsx'
 import { usePeliculas } from './lib/peliculas.ts'
 import { Campo, HojaInferior } from './Hoja.tsx'
 import { HojaInvitar, HojaInvitarEnlace, Pololeo } from './Pololeo.tsx'
+import { TarjetaInvitacion, VistaInvitacion } from './Invitacion.tsx'
+import { responder as responderInvitacion, textoInvitacion, type Invitacion, type Respuesta } from './lib/invitacion.ts'
+import { cancelarPlanInvitacion, moverPlanInvitacion } from './lib/pololeoDatos.ts'
 import { esDueno } from './lib/pololeo.ts'
 import { usePololeo } from './lib/pololeoDatos.ts'
 import { Control, type VistaControl } from './Control.tsx'
@@ -205,6 +208,7 @@ function Hogar() {
   const avisos = datos.solicitudes.filter(x => x.estado === 'pendiente' && x.destinatario_id === perfil.id).length
     + datos.ajustes.filter(a => a.estado === 'pendiente' && a.perfil_id !== perfil.id).length
   const otro = datos.perfiles.find(p => p.id !== perfil.id)!
+  const enviarInvitacion = (i: Invitacion) => chat.enviar(perfil.id, otro.id, textoInvitacion(i), undefined, i)
   const titulos: Record<Pestana, string> = { mias: 'Mis tareas', lista: 'Todas las tareas', puntajes: 'Puntajes', premios: 'Premios', peliculas: 'Películas', pololeo: 'Pololeo', mensajes: otro.nombre, tv: 'Televisor', pc: 'Computador', voz: 'Por voz' }
   // Pololeo es solo del perfil de Gonzalo.
   const conPololeo = esDueno(perfil.nombre)
@@ -276,8 +280,8 @@ function Hogar() {
       {hoja?.tipo === 'excel' && <ImportarExcel datos={datos} cerrar={() => setHoja(null)} />}
       {hoja?.tipo === 'recompensa' && <EditarRecompensa r={hoja.r} cerrar={() => setHoja(null)} />}
       {hoja?.tipo === 'ajuste' && <NuevoAjuste clase={hoja.clase} perfil={perfil} otro={datos.perfiles.find(p => p.id !== perfil.id)!} cerrar={() => setHoja(null)} />}
-      {hoja?.tipo === 'invitar' && <HojaInvitar perfilId={perfil.id} nombre={otro.nombre} cerrar={() => setHoja(null)} avisarEnChat={t => chat.enviar(perfil.id, otro.id, t)} />}
-      {hoja?.tipo === 'invitarEnlace' && <HojaInvitarEnlace otro={otro} cerrar={() => setHoja(null)} avisarEnChat={t => chat.enviar(perfil.id, otro.id, t)}
+      {hoja?.tipo === 'invitar' && <HojaInvitar perfilId={perfil.id} nombre={otro.nombre} cerrar={() => setHoja(null)} enviarInvitacion={enviarInvitacion} />}
+      {hoja?.tipo === 'invitarEnlace' && <HojaInvitarEnlace otro={otro} cerrar={() => setHoja(null)} enviarInvitacion={enviarInvitacion}
         guardarCorreo={async c => { const { error } = await supabase.from('perfiles').update({ correo: c }).eq('id', otro.id); avisarCambio(); return error?.message ?? null }} />}
       {hoja?.tipo === 'perfil' && (
         <HojaInferior titulo="Perfil" cerrar={() => setHoja(null)}>
@@ -361,6 +365,7 @@ function Chat({ chat, perfil, otro }: { chat: ReturnType<typeof useMensajes>; pe
   const pendientes = mensajes.some(m => m.para_id === perfil.id && !m.leido_en)
   const enlace = useEnlacesFotos(mensajes.flatMap(m => m.foto && !fotoVencida(m) ? [m.foto] : []))
   const [viendo, setViendo] = useState<string | null>(null)
+  const [invitacionAbierta, setInvitacionAbierta] = useState<number | null>(null)
   // Al cargar una foto la conversación crece: si estaba al final, sigue al final.
   const alCargarFoto = () => { if (cerca.current) window.scrollTo({ top: document.documentElement.scrollHeight }) }
 
@@ -405,6 +410,18 @@ function Chat({ chat, perfil, otro }: { chat: ReturnType<typeof useMensajes>; pe
     const mio = m.de_id === perfil.id
     const sigue = mensajes[i - 1]?.de_id === m.de_id && fmtClaveDia.format(new Date(mensajes[i - 1].creado_en)) === clave
     const vencida = fotoVencida(m)
+    if (m.invitacion) {
+      filas.push(
+        <li key={m.id} className={`burbuja ${mio ? 'mia' : 'suya'}${sigue ? ' sigue' : ''} con-invitacion`}>
+          <TarjetaInvitacion inv={m.invitacion} mio={mio} ahora={ahora} abrir={() => setInvitacionAbierta(m.id)} />
+          <span className="burbuja-hora">
+            {fmtHora.format(fecha)}
+            {mio && <span className={`visto${m.leido_en ? ' leido' : ''}`} aria-label={m.leido_en ? 'Leído' : 'Enviado'}><Icono n={m.leido_en ? 'leido' : 'check'} /></span>}
+          </span>
+        </li>,
+      )
+      return
+    }
     filas.push(
       <li key={m.id} className={`burbuja ${mio ? 'mia' : 'suya'}${sigue ? ' sigue' : ''}${m.foto && !vencida ? ' con-foto' : ''}`}>
         {vencida && <span className="foto-vencida"><Icono n="camara" /> Foto expirada</span>}
@@ -422,10 +439,26 @@ function Chat({ chat, perfil, otro }: { chat: ReturnType<typeof useMensajes>; pe
       </li>,
     )
   })
+  const abierta = mensajes.find(m => m.id === invitacionAbierta && m.invitacion)
+  /** Guarda la respuesta en la tarjeta, ajusta el plan y el evento de Google si corresponde, y lo avisa con un mensaje. */
+  const responder = async (m: Mensaje, r: Respuesta): Promise<string | null> => {
+    const inv = m.invitacion!
+    const { invitacion, texto } = responderInvitacion(inv, r)
+    if (inv.plan_id && m.de_id === perfil.id) {
+      const e = r.tipo === 'aceptar_cambio' ? await moverPlanInvitacion(inv.plan_id, invitacion.inicio)
+        : r.tipo === 'cancelar' ? await cancelarPlanInvitacion(inv.plan_id) : null
+      if (e) return e
+    }
+    return await chat.actualizarInvitacion(m.id, invitacion) ?? await chat.enviar(perfil.id, otro.id, texto)
+  }
   return (
     <>
       {avisos}
       <ul className="conversacion">{filas}</ul>
+      {abierta && (
+        <VistaInvitacion inv={abierta.invitacion!} mio={abierta.de_id === perfil.id} de={abierta.de_id === perfil.id ? perfil.nombre : otro.nombre}
+          otro={otro.nombre} ahora={ahora} cerrar={() => setInvitacionAbierta(null)} responder={r => responder(abierta, r)} />
+      )}
       {error && <p className="error">{error}</p>}
       {viendo && (
         <div className="visor" onClick={() => setViendo(null)}>
