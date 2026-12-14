@@ -113,7 +113,10 @@ export function Pololeo({ polo, ahora }: { polo: Datos; ahora: Date }) {
                   <span className={`estado-plan ${p.estado}`}>
                     {p.estado === 'confirmado' ? (p.evento_id ? <><Icono n="calendario" /> En tu calendario</> : <><Icono n="check" /> Confirmado</>) : 'Por confirmar'}
                   </span>
-                  {p.estado === 'confirmado' && !p.evento_id && p.inicio && (
+                  {p.estado === 'confirmado' && !p.evento_id && p.inicio && calendario && (
+                    <span className="enlace-calendario" role="button" onClick={e => { e.stopPropagation(); void hacer(() => polo.editarPlan(p, {})) }}>Agendar en Google Calendar</span>
+                  )}
+                  {p.estado === 'confirmado' && !p.evento_id && p.inicio && !calendario && (
                     <a className="enlace-calendario" href={enlaceGoogleCalendar(p)} target="_blank" rel="noreferrer" onClick={e => e.stopPropagation()}>Agregar a Google Calendar</a>
                   )}
                 </button>
@@ -293,7 +296,7 @@ function HojaPlan({ plan, polo, calendario, cerrar }: { plan: Plan; polo: Datos;
           </button>
         )}
         <button type="submit" className={`boton ancho ${plan.estado === 'confirmado' ? 'lleno' : 'tonal'}`} disabled={ocupado}>
-          {plan.estado === 'confirmado' ? (plan.evento_id && calendario ? 'Guardar y mover en el calendario' : 'Guardar') : 'Guardar sin confirmar'}
+          {plan.estado === 'confirmado' ? (calendario ? (plan.evento_id ? 'Guardar y mover en el calendario' : 'Guardar y agendar en el calendario') : 'Guardar') : 'Guardar sin confirmar'}
         </button>
         {!calendario && plan.estado !== 'confirmado' && <p className="nota">Conecta Google Calendar en “Sugerencias y Google Calendar” para que se agende solo.</p>}
         {!nuevo && plan.estado !== 'sugerido' && <button type="button" className="boton texto peligro ancho" disabled={ocupado} onClick={() => void cancelar()}>Cancelar plan</button>}
