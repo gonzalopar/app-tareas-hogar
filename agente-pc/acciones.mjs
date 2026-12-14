@@ -5,8 +5,10 @@ export const BOTONES_TV = ['UP', 'DOWN', 'LEFT', 'RIGHT', 'ENTER', 'BACK', 'HOME
 export const TECLAS_PC = ['play_pausa', 'siguiente', 'anterior']
 export const ACCIONES = {
   tv: ['encender', 'apagar', 'volumen_subir', 'volumen_bajar', 'volumen', 'silenciar', 'tecla', 'abrir_app', 'youtube', 'mensaje'],
-  pc: ['abrir_url', 'youtube', 'volumen_subir', 'volumen_bajar', 'silenciar', 'multimedia', 'bloquear', 'suspender', 'apagar', 'cancelar_apagado'],
+  pc: ['abrir_url', 'youtube', 'volumen_subir', 'volumen_bajar', 'silenciar', 'multimedia', 'bloquear', 'suspender', 'apagar', 'cancelar_apagado', 'interpretar'],
 }
+/** Acciones del PC que, pedidas por voz, no se ejecutan sin un toque de confirmación en la app. */
+export const DELICADAS = ['apagar', 'suspender', 'bloquear']
 
 /** Devuelve null si la orden es válida, o el motivo del rechazo. */
 export function motivoRechazo({ dispositivo, accion, params = {} }) {
@@ -22,6 +24,7 @@ export function motivoRechazo({ dispositivo, accion, params = {} }) {
     case 'volumen': return Number.isInteger(p.nivel) && p.nivel >= 0 && p.nivel <= 100 ? null : malo('nivel')
     case 'abrir_app': return typeof p.app === 'string' && p.app.length > 0 && p.app.length <= 80 ? null : malo('app')
     case 'mensaje': return typeof p.texto === 'string' && p.texto.length > 0 && p.texto.length <= 200 ? null : malo('texto')
+    case 'interpretar': return typeof p.texto === 'string' && p.texto.trim().length > 0 && p.texto.length <= 500 ? null : malo('texto')
     default: return null
   }
 }
@@ -55,4 +58,97 @@ export function comandoPc(accion, params = {}) {
 export function buscarApp(apps, app) {
   const q = String(app).toLowerCase()
   return apps.find(a => a.id === app) ?? apps.find(a => a.titulo.toLowerCase() === q) ?? apps.find(a => a.titulo.toLowerCase().includes(q)) ?? null
+}
+
+// ---------- Voz: Claude Code (claude -p) con la suscripción iniciada en este PC ----------
+
+const ACCIONES_VOZ = { tv: ACCIONES.tv, pc: ACCIONES.pc.filter(a => a !== 'interpretar') }
+
+/** Instrucciones para Claude Code. Solo traduce texto a órdenes; no usa herramientas. */
+export function instrucciones(apps) {
+  return `Eres el control remoto de una casa en Chile. Conviertes lo que dice la persona en órdenes para dos dispositivos:
+- "tv": televisor LG webOS. Acciones: ${ACCIONES_VOZ.tv.join(', ')}.
+- "pc": computador Windows. Acciones: ${ACCIONES_VOZ.pc.join(', ')}.
+
+Apps instaladas en la TV: ${apps.length ? apps.join(', ') : '(desconocidas)'}.
+
+Parámetros (usa null en los que no apliquen):
+- youtube: "consulta" con lo que hay que buscar en YouTube (por ejemplo "Mon Laferte karaoke"). El sistema busca y elige el primer video.
+- abrir_app (tv): "app" con el nombre de la app tal como aparece en la lista de apps instaladas.
+- abrir_url (pc): "url" completa con https://.
+- tecla (tv): "boton" uno de ${BOTONES_TV.join(', ')}.
+- multimedia (pc): "tecla" uno de ${TECLAS_PC.join(', ')}.
+- volumen (tv): "nivel" de 0 a 100. Para "sube/baja el volumen" usa volumen_subir/volumen_bajar; puedes repetir la orden hasta 5 veces si piden "harto".
+- silenciar: "activo" true para silenciar, false para quitar el silencio.
+- mensaje (tv): "texto" corto que aparece en pantalla.
+
+Reglas:
+- "tele", "televisor", "la TV" o no decir dispositivo para videos y apps → tv. "compu", "computador", "PC", "notebook" → pc.
+- Si piden algo que no está en la lista, no inventes acciones: deja "ordenes" vacío y explica en "respuesta" qué sí puedes hacer.
+- No uses herramientas ni leas archivos: responde solo con el JSON pedido.
+- "respuesta": una frase corta en español de Chile que diga lo que vas a hacer.`
+}
+
+const nul = t => ({ type: [t, 'null'] })
+export const ESQUEMA_VOZ = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['respuesta', 'ordenes'],
+  properties: {
+    respuesta: { type: 'string' },
+    ordenes: {
+      type: 'array',
+      maxItems: 6,
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['dispositivo', 'accion', 'params'],
+        properties: {
+          dispositivo: { type: 'string', enum: ['tv', 'pc'] },
+          accion: { type: 'string', enum: [...new Set([...ACCIONES_VOZ.tv, ...ACCIONES_VOZ.pc])] },
+          params: {
+            type: 'object',
+            additionalProperties: false,
+            required: ['consulta', 'app', 'url', 'boton', 'tecla', 'nivel', 'activo', 'texto'],
+            properties: { consulta: nul('string'), app: nul('string'), url: nul('string'), boton: nul('string'), tecla: nul('string'), nivel: nul('integer'), activo: nul('boolean'), texto: nul('string') },
+          },
+        },
+      },
+    },
+  },
+}
+
+/** Argumentos de `claude -p`. Sin --bare, porque --bare no usa la sesión de la suscripción. */
+export function argumentosClaude(apps, modelo) {
+  return [
+    '-p',
+    '--output-format', 'json',
+    '--json-schema', JSON.stringify(ESQUEMA_VOZ),
+    '--append-system-prompt', instrucciones(apps),
+    '--permission-mode', 'dontAsk',
+    '--permission-prompts', 'none',
+    ...(modelo ? ['--model', modelo] : []),
+  ]
+}
+
+/**
+ * Convierte la salida de `claude -p --output-format json` en órdenes listas para la tabla.
+ * Quita los nulos, descarta lo que no pasa la validación y separa lo que requiere confirmar.
+ * Las órdenes `youtube` quedan con `consulta`: el agente las resuelve a un video después.
+ */
+export function leerSalidaClaude(stdout) {
+  const j = JSON.parse(stdout)
+  const s = j.structured_output
+  if (!s || !Array.isArray(s.ordenes)) throw new Error(j.is_error ? String(j.result ?? 'Claude Code falló') : 'Claude no devolvió órdenes.')
+  const ordenes = [], porConfirmar = []
+  for (const o of s.ordenes.slice(0, 6)) {
+    const params = Object.fromEntries(Object.entries(o.params ?? {}).filter(([, v]) => v !== null))
+    const orden = { dispositivo: o.dispositivo, accion: o.accion, params }
+    if (orden.accion === 'interpretar' || !ACCIONES_VOZ[orden.dispositivo]?.includes(orden.accion)) continue
+    if (orden.accion === 'youtube') { if (typeof params.consulta === 'string' && params.consulta.trim()) ordenes.push(orden); continue }
+    if (motivoRechazo(orden)) continue
+    if (orden.dispositivo === 'pc' && DELICADAS.includes(orden.accion)) porConfirmar.push(orden)
+    else ordenes.push(orden)
+  }
+  return { respuesta: String(s.respuesta ?? ''), ordenes, por_confirmar: porConfirmar }
 }

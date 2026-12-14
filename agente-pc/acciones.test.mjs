@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { buscarApp, comandoPc, motivoRechazo } from './acciones.mjs'
+import { argumentosClaude, buscarApp, comandoPc, leerSalidaClaude, motivoRechazo } from './acciones.mjs'
 
 test('rechaza acciones y parámetros fuera de la lista', () => {
   assert.equal(motivoRechazo({ dispositivo: 'tv', accion: 'apagar' }), null)
@@ -25,4 +25,33 @@ test('encuentra apps por id o nombre', () => {
   assert.equal(buscarApp(apps, 'Disney').id, 'com.disney.disneyplus-prod')
   assert.equal(buscarApp(apps, 'youtube.leanback.v4').titulo, 'YouTube')
   assert.equal(buscarApp(apps, 'Spotify'), null)
+})
+
+test('lee la salida de claude -p y separa lo que pide confirmar', () => {
+  const salida = JSON.stringify({ type: 'result', is_error: false, structured_output: { respuesta: 'Listo', ordenes: [
+    { dispositivo: 'tv', accion: 'youtube', params: { consulta: 'Mon Laferte karaoke', app: null, url: null, boton: null, tecla: null, nivel: null, activo: null, texto: null } },
+    { dispositivo: 'tv', accion: 'volumen_bajar', params: { consulta: null } },
+    { dispositivo: 'pc', accion: 'apagar', params: {} },
+    { dispositivo: 'pc', accion: 'abrir_url', params: { url: 'file:///C:/' } },
+    { dispositivo: 'pc', accion: 'interpretar', params: { texto: 'bucle' } },
+  ] } })
+  const r = leerSalidaClaude(salida)
+  assert.equal(r.respuesta, 'Listo')
+  assert.deepEqual(r.ordenes, [
+    { dispositivo: 'tv', accion: 'youtube', params: { consulta: 'Mon Laferte karaoke' } },
+    { dispositivo: 'tv', accion: 'volumen_bajar', params: {} },
+  ])
+  assert.deepEqual(r.por_confirmar, [{ dispositivo: 'pc', accion: 'apagar', params: {} }])
+})
+
+test('un error de Claude Code se informa', () => {
+  assert.throws(() => leerSalidaClaude(JSON.stringify({ is_error: true, result: 'Not logged in' })), /Not logged in/)
+})
+
+test('claude -p usa la sesión iniciada (sin --bare) y no pide permisos', () => {
+  const a = argumentosClaude(['YouTube'], undefined)
+  assert.ok(a.includes('-p') && !a.includes('--bare'))
+  assert.equal(a[a.indexOf('--permission-mode') + 1], 'dontAsk')
+  assert.match(a[a.indexOf('--append-system-prompt') + 1], /YouTube/)
+  assert.ok(JSON.parse(a[a.indexOf('--json-schema') + 1]).properties.ordenes)
 })

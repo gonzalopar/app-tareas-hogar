@@ -2,12 +2,13 @@
 // y las ejecuta en este PC Windows o en la TV LG de la misma red.
 // No abre puertos: solo hace conexiones salientes a Supabase y, en la red local, a la TV.
 import { spawn } from 'node:child_process'
+import { mkdirSync } from 'node:fs'
 import { hostname } from 'node:os'
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 import { createClient } from '@supabase/supabase-js'
 import LGTV from 'lgtv2'
-import { buscarApp, comandoPc, motivoRechazo } from './acciones.mjs'
+import { argumentosClaude, buscarApp, comandoPc, leerSalidaClaude, motivoRechazo } from './acciones.mjs'
 
 const VERSION = '1.0.0'
 const AQUI = path.dirname(fileURLToPath(import.meta.url))
@@ -24,6 +25,12 @@ const TV_IP = env('TV_IP', false)
 const TV_MAC = env('TV_MAC', false)
 /** Algunas veces YouTube abre el video sin reproducir: con esto se manda OK tras N ms (0 = no). */
 const YOUTUBE_ENTER_MS = Number(env('YOUTUBE_ENTER_MS', false) ?? 0)
+/** Voz: Claude Code instalado en este PC con la sesión de la suscripción iniciada (`claude` y luego /login). */
+const CLAUDE_BIN = env('CLAUDE_BIN', false) ?? 'claude'
+const CLAUDE_MODELO = env('CLAUDE_MODELO', false)
+/** Carpeta vacía donde corre Claude Code, para que no lea ni toque otros archivos. */
+const DIR_CLAUDE = path.join(AQUI, 'claude-vacio')
+mkdirSync(DIR_CLAUDE, { recursive: true })
 /** Una orden que esperó más que esto (PC apagado, sin red) no se ejecuta. */
 const VENCE_MS = 2 * 60_000
 
@@ -127,6 +134,43 @@ function ejecutarPc(accion, p) {
   })
 }
 
+// ---------- Voz (Claude Code) ----------
+function correrClaude(texto) {
+  return new Promise((ok, mal) => {
+    const apps = tv.apps.map(a => a.titulo)
+    const h = spawn(CLAUDE_BIN, argumentosClaude(apps, CLAUDE_MODELO), { cwd: DIR_CLAUDE, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] })
+    let out = '', err = ''
+    const corte = setTimeout(() => h.kill(), 90_000)
+    h.stdout.on('data', d => { out += d })
+    h.stderr.on('data', d => { err += d })
+    h.on('error', e => { clearTimeout(corte); mal(new Error(e.code === 'ENOENT' ? 'No encontré Claude Code en el PC (CLAUDE_BIN).' : e.message)) })
+    h.on('close', () => { clearTimeout(corte); if (out.trim()) ok(out); else mal(new Error(err.trim().slice(0, 200) || 'Claude Code no respondió.')) })
+    h.stdin.end(`Orden: ${texto}`)
+  })
+}
+
+const describir = o => o.accion === 'youtube' ? `${o.dispositivo === 'tv' ? 'TV' : 'PC'} · YouTube: ${o.params.titulo}` : null
+
+/** Texto → órdenes con Claude Code; envía las normales y devuelve las que piden confirmación. */
+async function interpretar(c) {
+  const r = leerSalidaClaude(await correrClaude(c.params.texto))
+  const listas = []
+  for (const o of r.ordenes) {
+    if (o.accion !== 'youtube') { listas.push(o); continue }
+    // La búsqueda la hace la función `control` de Supabase (tiene la clave de YouTube).
+    const { data, error } = await sb.functions.invoke('control', { body: { youtube: o.params.consulta } })
+    const v = data?.videos?.[0]
+    if (error || !v) { r.respuesta += ` (No pude buscar "${o.params.consulta}" en YouTube.)`; continue }
+    listas.push({ dispositivo: o.dispositivo, accion: 'youtube', params: { video_id: v.video_id, titulo: v.titulo } })
+  }
+  if (listas.length) {
+    const filas = listas.map(o => ({ ...o, descripcion: describir(o), perfil_id: c.perfil_id }))
+    const { error } = await sb.from('comandos').insert(filas)
+    if (error) throw new Error(`No pude guardar las órdenes: ${error.message}`)
+  }
+  return JSON.stringify({ respuesta: r.respuesta, ordenes: listas, por_confirmar: r.por_confirmar })
+}
+
 // ---------- Órdenes ----------
 const enCurso = new Set()
 async function procesar(c) {
@@ -138,12 +182,13 @@ async function procesar(c) {
     else {
       const rechazo = motivoRechazo(c)
       if (rechazo) throw new Error(rechazo)
-      resultado = c.dispositivo === 'tv' ? await ejecutarTv(c.accion, c.params ?? {}) : await ejecutarPc(c.accion, c.params ?? {})
+      resultado = c.accion === 'interpretar' ? await interpretar(c)
+        : c.dispositivo === 'tv' ? await ejecutarTv(c.accion, c.params ?? {}) : await ejecutarPc(c.accion, c.params ?? {})
     }
   } catch (e) {
     estado = 'error'; resultado = String(e?.message ?? e).slice(0, 300)
   }
-  log(`#${c.id} ${c.dispositivo}/${c.accion} → ${estado}${resultado ? ` (${resultado})` : ''}`)
+  log(`#${c.id} ${c.dispositivo}/${c.accion} → ${estado}${resultado ? ` (${resultado.slice(0, 200)})` : ''}`)
   const { error } = await sb.from('comandos').update({ estado, resultado, ejecutado_en: new Date().toISOString() }).eq('id', c.id)
   if (error) log('No pude guardar el resultado:', error.message)
   enCurso.delete(c.id)
