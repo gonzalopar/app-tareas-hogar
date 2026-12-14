@@ -236,9 +236,13 @@ export const finDe = (p: Pick<Plan, 'inicio' | 'duracion_min'>) =>
   new Date(Date.parse(p.inicio!) + (p.duracion_min ?? DURACION_POR_DEFECTO) * 60000)
 
 const fmtGoogle = (d: Date) => d.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '')
-/** Enlace que abre Google Calendar con el evento listo para guardar (respaldo si el script no está configurado). */
-export function enlaceGoogleCalendar(p: Plan): string {
+/**
+ * Enlace que abre Google Calendar con el evento listo para guardar (sin script). Con `invitados`
+ * (parámetro `add`), al guardarlo Google les envía la invitación.
+ */
+export function enlaceGoogleCalendar(p: Pick<Plan, 'titulo' | 'inicio' | 'duracion_min' | 'lugar' | 'notas'>, invitados: string[] = []): string {
   const q = new URLSearchParams({ action: 'TEMPLATE', text: p.titulo, ctz: ZONA })
+  if (invitados.length) q.set('add', invitados.join(','))
   if (p.inicio) q.set('dates', `${fmtGoogle(new Date(p.inicio))}/${fmtGoogle(finDe(p))}`)
   if (p.lugar) q.set('location', p.lugar)
   if (p.notas) q.set('details', p.notas)

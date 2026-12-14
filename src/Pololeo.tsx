@@ -743,3 +743,68 @@ function FormInvitar({ polo, nombre, cerrar, avisarEnChat }: { polo: Datos; nomb
     </HojaInferior>
   )
 }
+
+/**
+ * Invitar desde el perfil que no tiene el script (ella): abre Google Calendar con el evento listo y el
+ * correo del otro como invitado. Al tocar Guardar queda en su calendario y a él le llega la invitación.
+ */
+export function HojaInvitarEnlace({ otro, cerrar, guardarCorreo, avisarEnChat }: {
+  otro: { nombre: string; correo?: string | null }; cerrar: () => void
+  guardarCorreo: (correo: string) => Promise<string | null>; avisarEnChat: (texto: string) => Promise<string | null>
+}) {
+  const [titulo, setTitulo] = useState('')
+  const [dia, setDia] = useState('')
+  const [hora, setHora] = useState('20:00')
+  const [duracion, setDuracion] = useState(DURACION_POR_DEFECTO)
+  const [lugar, setLugar] = useState('')
+  const [notas, setNotas] = useState('')
+  const [correo, setCorreo] = useState(otro.correo ?? '')
+  const [mensaje, setMensaje] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+
+  const invitar = (e: FormEvent) => {
+    e.preventDefault()
+    if (!titulo.trim() || !dia) return setError('Falta qué y cuándo.')
+    const c = correo.trim().toLowerCase()
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(c)) return setError(`Revisa el correo de ${otro.nombre}.`)
+    const inicio = instanteDe(dia, hora || '20:00').toISOString()
+    const evento = { titulo: titulo.trim(), inicio, duracion_min: duracion, lugar: lugar.trim() || null, notas: notas.trim() || null }
+    // Se abre de inmediato (dentro del toque) para que el navegador no lo bloquee.
+    window.open(enlaceGoogleCalendar(evento, [c]), '_blank', 'noopener')
+    void (async () => {
+      if (c !== (otro.correo ?? '')) await guardarCorreo(c)
+      if (mensaje) {
+        const lineas = [`📅 Te invité: ${evento.titulo}`, fmtCuando.format(new Date(inicio)) + (evento.lugar ? ` · ${evento.lugar}` : ''), evento.notas, 'Te llegará la invitación a tu calendario 💛']
+        await avisarEnChat(lineas.filter(Boolean).join('\n'))
+      }
+    })()
+    cerrar()
+  }
+
+  return (
+    <HojaInferior titulo={`Invitar a ${otro.nombre}`} cerrar={cerrar}>
+      <form className="formulario" onSubmit={invitar}>
+        <Campo etiqueta="¿A qué?"><input value={titulo} onChange={e => setTitulo(e.target.value)} placeholder="Ej.: Almuerzo con mi familia" maxLength={200} required /></Campo>
+        <div className="fila-campos">
+          <Campo etiqueta="Día"><input type="date" value={dia} onChange={e => setDia(e.target.value)} required /></Campo>
+          <Campo etiqueta="Hora"><input type="time" value={hora} onChange={e => setHora(e.target.value)} /></Campo>
+        </div>
+        <div className="campo">
+          <span>Duración</span>
+          <div className="chips envolver">
+            {DURACIONES.map(([m, t]) => <button type="button" key={m} className={`chip${duracion === m ? ' sel' : ''}`} onClick={() => setDuracion(m)}>{t}</button>)}
+          </div>
+        </div>
+        <Campo etiqueta="Lugar (opcional)"><input value={lugar} onChange={e => setLugar(e.target.value)} placeholder="Dirección, lugar…" /></Campo>
+        <Campo etiqueta="Nota (opcional)"><textarea rows={2} value={notas} onChange={e => setNotas(e.target.value)} /></Campo>
+        <Campo etiqueta={`Correo de ${otro.nombre} (Google Calendar)`}><input type="email" inputMode="email" autoComplete="off" value={correo} onChange={e => setCorreo(e.target.value)} placeholder="correo@gmail.com" required /></Campo>
+        <div className="chips">
+          <button type="button" className={`chip${mensaje ? ' sel' : ''}`} onClick={() => setMensaje(!mensaje)}>{mensaje && <Icono n="check" />}Avisarle también por el chat</button>
+        </div>
+        {error && <p className="error">{error}</p>}
+        <button type="submit" className="boton lleno ancho"><Icono n="calendario" /> Abrir Google Calendar</button>
+        <p className="nota">Se abre Google Calendar con el evento listo e {otro.nombre} como invitado. Toca <b>Guardar</b> y le llegará la invitación.</p>
+      </form>
+    </HojaInferior>
+  )
+}
