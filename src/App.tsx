@@ -8,7 +8,7 @@ import { PERIODICIDADES, claveAPedido, mesDe, periodoDe, type Periodicidad, type
 import { completadaEnPeriodoActual, movimientos, porVez, saldo, semanasCerradas, totalesEntre, totalesSemana, type Completada, type Ajuste, type Movimiento, type Recompensa, type Tarea } from './lib/puntaje.ts'
 import { ZONA, semanaAnterior, semanaDe, type Semana } from './lib/semana.ts'
 import { activarAvisos, desactivarAvisos, pushDisponible, reasignarAvisos, suscripcionActual } from './lib/push.ts'
-import { comprimirFoto, fotoVencida, useEnlacesFotos, useMensajes, type Mensaje } from './lib/mensajes.ts'
+import { comprimirFoto, fotoVencida, resumenMensaje, useEnlacesFotos, useMensajes, type Mensaje } from './lib/mensajes.ts'
 import { Grafico } from './Grafico.tsx'
 import { Icono } from './Icono.tsx'
 import { Avatar } from './Avatar.tsx'
@@ -162,6 +162,8 @@ function Hogar() {
   const chat = useMensajes()
   const pelis = usePeliculas()
   const [escribiendo, setEscribiendo] = useState(false)
+  /** Mensaje que se está respondiendo (cita sobre el cuadro de texto). */
+  const [respondiendo, setRespondiendo] = useState<Mensaje | null>(null)
   const pie = useRef<HTMLDivElement>(null)
 
   const setPestana = (p: Pestana) => {
@@ -248,7 +250,7 @@ function Hogar() {
         {pestanaVisible === 'premios' && <Premios datos={datos} perfil={perfil} ahora={ahora} editar={r => setHoja({ tipo: 'recompensa', r })} />}
         {pestanaVisible === 'peliculas' && <Peliculas pelis={pelis} perfil={perfil} perfiles={datos.perfiles} />}
         {pestanaVisible === 'pololeo' && <PestanaPololeo perfilId={perfil.id} ahora={ahora} />}
-        {pestanaVisible === 'mensajes' && <Chat chat={chat} perfil={perfil} otro={otro} />}
+        {pestanaVisible === 'mensajes' && <Chat chat={chat} perfil={perfil} otro={otro} citar={setRespondiendo} />}
         {seccion === 'control' && <Control vista={pestanaVisible as VistaControl} perfil={perfil} />}
       </main>
 
@@ -261,7 +263,15 @@ function Hogar() {
 
       <div className={`pie${escribiendo ? ' escribiendo' : ''}`} ref={pie}>
         {pestanaVisible === 'mensajes' && chat.disponible && (
-          <Redactar enviar={(t, f) => chat.enviar(perfil.id, otro.id, t, f)} enfocado={setEscribiendo} invitar={() => setHoja({ tipo: conPololeo ? 'invitar' : 'invitarEnlace' })} />
+          <Redactar
+            enviar={async (t, f) => {
+              const e = await chat.enviar(perfil.id, otro.id, t, f, undefined, respondiendo?.id)
+              if (!e) setRespondiendo(null)
+              return e
+            }}
+            cita={respondiendo && { id: respondiendo.id, autor: respondiendo.de_id === perfil.id ? 'Tú' : otro.nombre, mio: respondiendo.de_id === perfil.id, resumen: resumenMensaje(respondiendo) }}
+            quitarCita={() => setRespondiendo(null)}
+            enfocado={setEscribiendo} invitar={() => setHoja({ tipo: conPololeo ? 'invitar' : 'invitarEnlace' })} />
         )}
         <nav className={`navegacion${navegacion.length > 6 ? ' apretada' : ''}`}>
           {navegacion.map(([id, ic, txt]) => {
@@ -358,7 +368,7 @@ function etiquetaDia(clave: string, ahora: Date) {
   return fmtCorta.format(new Date(clave + 'T12:00:00'))
 }
 
-function Chat({ chat, perfil, otro }: { chat: ReturnType<typeof useMensajes>; perfil: Perfil; otro: Perfil }) {
+function Chat({ chat, perfil, otro, citar }: { chat: ReturnType<typeof useMensajes>; perfil: Perfil; otro: Perfil; citar: (m: Mensaje) => void }) {
   const { mensajes, disponible, error, marcarLeidos } = chat
   const cerca = useRef(true)
   const primera = useRef(true)
@@ -366,6 +376,8 @@ function Chat({ chat, perfil, otro }: { chat: ReturnType<typeof useMensajes>; pe
   const enlace = useEnlacesFotos(mensajes.flatMap(m => m.foto && !fotoVencida(m) ? [m.foto] : []))
   const [viendo, setViendo] = useState<string | null>(null)
   const [invitacionAbierta, setInvitacionAbierta] = useState<number | null>(null)
+  /** Mensaje con el menú abierto (mantener presionado o clic derecho). */
+  const [menu, setMenu] = useState<Mensaje | null>(null)
   // Al cargar una foto la conversación crece: si estaba al final, sigue al final.
   const alCargarFoto = () => { if (cerca.current) window.scrollTo({ top: document.documentElement.scrollHeight }) }
 
@@ -401,6 +413,31 @@ function Chat({ chat, perfil, otro }: { chat: ReturnType<typeof useMensajes>; pe
   )
 
   const ahora = new Date()
+  const porId = new Map(mensajes.map(m => [m.id, m]))
+  /** Lleva al mensaje original y lo destaca un momento. */
+  const saltar = (id: number) => {
+    const el = document.getElementById('msg-' + id)
+    if (!el) return
+    el.scrollIntoView({ block: 'center', behavior: 'smooth' })
+    el.classList.remove('destacada'); void el.offsetWidth; el.classList.add('destacada')
+    setTimeout(() => el.classList.remove('destacada'), 1600)
+  }
+  /** Cita sobre la respuesta; si el original ya no está cargado o se borró, no lleva a ninguna parte. */
+  const cita = (m: Mensaje) => {
+    if (!m.responde_a) return null
+    const o = porId.get(m.responde_a)
+    if (!o) return <span className="cita perdida">Mensaje no disponible</span>
+    const miniatura = o.foto && !fotoVencida(o) ? enlace(o.foto) : undefined
+    return (
+      <button className={`cita ${o.de_id === perfil.id ? 'de-mi' : 'de-otro'}`} onClick={() => saltar(o.id)}>
+        <span className="cita-cuerpo">
+          <span className="cita-autor">{o.de_id === perfil.id ? 'Tú' : otro.nombre}</span>
+          <span className="cita-texto">{resumenMensaje(o)}</span>
+        </span>
+        {miniatura && <img src={miniatura} alt="" />}
+      </button>
+    )
+  }
   const filas: ReactNode[] = []
   let dia = ''
   mensajes.forEach((m: Mensaje, i) => {
@@ -412,18 +449,20 @@ function Chat({ chat, perfil, otro }: { chat: ReturnType<typeof useMensajes>; pe
     const vencida = fotoVencida(m)
     if (m.invitacion) {
       filas.push(
-        <li key={m.id} className={`burbuja ${mio ? 'mia' : 'suya'}${sigue ? ' sigue' : ''} con-invitacion`}>
+        <Burbuja key={m.id} m={m} className={`burbuja ${mio ? 'mia' : 'suya'}${sigue ? ' sigue' : ''} con-invitacion`} citar={citar} abrirMenu={setMenu}>
+          {cita(m)}
           <TarjetaInvitacion inv={m.invitacion} mio={mio} ahora={ahora} abrir={() => setInvitacionAbierta(m.id)} />
           <span className="burbuja-hora">
             {fmtHora.format(fecha)}
             {mio && <span className={`visto${m.leido_en ? ' leido' : ''}`} aria-label={m.leido_en ? 'Leído' : 'Enviado'}><Icono n={m.leido_en ? 'leido' : 'check'} /></span>}
           </span>
-        </li>,
+        </Burbuja>,
       )
       return
     }
     filas.push(
-      <li key={m.id} className={`burbuja ${mio ? 'mia' : 'suya'}${sigue ? ' sigue' : ''}${m.foto && !vencida ? ' con-foto' : ''}`}>
+      <Burbuja key={m.id} m={m} className={`burbuja ${mio ? 'mia' : 'suya'}${sigue ? ' sigue' : ''}${m.foto && !vencida ? ' con-foto' : ''}`} citar={citar} abrirMenu={setMenu}>
+        {cita(m)}
         {vencida && <span className="foto-vencida"><Icono n="camara" /> Foto expirada</span>}
         {m.foto && !vencida && (() => {
           const url = enlace(m.foto)
@@ -436,7 +475,7 @@ function Chat({ chat, perfil, otro }: { chat: ReturnType<typeof useMensajes>; pe
           {fmtHora.format(fecha)}
           {mio && <span className={`visto${m.leido_en ? ' leido' : ''}`} aria-label={m.leido_en ? 'Leído' : 'Enviado'}><Icono n={m.leido_en ? 'leido' : 'check'} /></span>}
         </span>
-      </li>,
+      </Burbuja>,
     )
   })
   const abierta = mensajes.find(m => m.id === invitacionAbierta && m.invitacion)
@@ -460,6 +499,17 @@ function Chat({ chat, perfil, otro }: { chat: ReturnType<typeof useMensajes>; pe
           otro={otro.nombre} ahora={ahora} cerrar={() => setInvitacionAbierta(null)} responder={r => responder(abierta, r)} />
       )}
       {error && <p className="error">{error}</p>}
+      {menu && (
+        <HojaInferior titulo="Mensaje" cerrar={() => setMenu(null)}>
+          <div className="menu-mensaje">
+            <p className="menu-mensaje-texto">{resumenMensaje(menu)}</p>
+            <button className="boton tonal" onClick={() => { citar(menu); setMenu(null) }}><Icono n="responder" /> Responder</button>
+            {menu.texto.trim() && (
+              <button className="boton contorno" onClick={() => { void navigator.clipboard?.writeText(menu.texto).catch(() => {}); setMenu(null) }}><Icono n="copiar" /> Copiar</button>
+            )}
+          </div>
+        </HojaInferior>
+      )}
       {viendo && (
         <div className="visor" onClick={() => setViendo(null)}>
           <button className="icono-boton visor-cerrar" aria-label="Cerrar"><Icono n="cerrar" /></button>
@@ -467,6 +517,84 @@ function Chat({ chat, perfil, otro }: { chat: ReturnType<typeof useMensajes>; pe
         </div>
       )}
     </>
+  )
+}
+
+/** Distancia (px) que hay que deslizar una burbuja hacia la derecha para responderla. */
+const DESLIZAR = 60
+
+/**
+ * Burbuja del chat. Deslizarla a la derecha la responde; mantenerla presionada (o clic derecho)
+ * abre el menú con Responder y Copiar, como en WhatsApp.
+ */
+function Burbuja({ m, className, citar, abrirMenu, children }: { m: Mensaje; className: string; citar: (m: Mensaje) => void; abrirMenu: (m: Mensaje) => void; children: ReactNode }) {
+  const ref = useRef<HTMLLIElement>(null)
+  const gesto = useRef<{ id: number; x: number; y: number; dx: number; eje: 'x' | 'y' | null; reloj: number } | null>(null)
+  /** Tras deslizar o mantener presionado, el clic que sigue no abre la foto ni la invitación. */
+  const anularClic = useRef(false)
+  const mover = (dx: number, animar: boolean) => {
+    const el = ref.current
+    if (!el) return
+    el.style.transition = animar ? 'transform .2s ease' : 'none'
+    el.style.transform = dx ? `translateX(${dx}px)` : ''
+    el.style.setProperty('--deslizado', String(Math.min(1, dx / DESLIZAR)))
+  }
+  const terminar = () => {
+    const g = gesto.current
+    if (!g) return
+    clearTimeout(g.reloj)
+    if (g.eje === 'x') {
+      anularClic.current = true
+      if (g.dx >= DESLIZAR) citar(m)
+      mover(0, true)
+    }
+    gesto.current = null
+  }
+  return (
+    <li ref={ref} id={'msg-' + m.id} className={className}
+      onPointerDown={e => {
+        if (e.button !== 0) return
+        anularClic.current = false
+        const reloj = window.setTimeout(() => {
+          anularClic.current = true
+          navigator.vibrate?.(15)
+          abrirMenu(m)
+          gesto.current = null
+          // Al soltar, el clic cae sobre el velo del menú recién abierto: se descarta para que no lo cierre.
+          const tragar = (ev: Event) => { ev.stopPropagation(); ev.preventDefault() }
+          window.addEventListener('click', tragar, { capture: true, once: true })
+          window.addEventListener('pointerup', () => setTimeout(() => window.removeEventListener('click', tragar, { capture: true }), 400), { once: true })
+        }, 450)
+        gesto.current = { id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, eje: null, reloj }
+      }}
+      onPointerMove={e => {
+        const g = gesto.current
+        if (!g || g.id !== e.pointerId) return
+        const dx = e.clientX - g.x, dy = e.clientY - g.y
+        if (!g.eje && Math.hypot(dx, dy) > 8) {
+          clearTimeout(g.reloj)
+          g.eje = dx > 0 && Math.abs(dx) > Math.abs(dy) * 1.5 ? 'x' : 'y'
+          if (g.eje === 'x') e.currentTarget.setPointerCapture(e.pointerId)
+        }
+        if (g.eje !== 'x') return
+        const nuevo = Math.max(0, Math.min(dx, DESLIZAR * 1.4))
+        if (g.dx < DESLIZAR && nuevo >= DESLIZAR) navigator.vibrate?.(10)
+        g.dx = nuevo
+        mover(nuevo, false)
+      }}
+      onPointerUp={terminar}
+      onPointerCancel={terminar}
+      onContextMenu={e => {
+        e.preventDefault()
+        if (gesto.current) clearTimeout(gesto.current.reloj)
+        gesto.current = null
+        anularClic.current = true
+        abrirMenu(m)
+      }}
+      onClickCapture={e => { if (anularClic.current) { e.stopPropagation(); e.preventDefault(); anularClic.current = false } }}>
+      <span className="deslizar-icono" aria-hidden="true"><Icono n="responder" /></span>
+      {children}
+    </li>
   )
 }
 
@@ -508,13 +636,21 @@ function EstadoAvisos({ perfil, otro }: { perfil: Perfil; otro: Perfil }) {
   )
 }
 
-function Redactar({ enviar, enfocado, invitar }: { enviar: (texto: string, foto?: Blob) => Promise<string | null>; enfocado: (si: boolean) => void; invitar?: () => void }) {
+type CitaRedactar = { id: number; autor: string; mio: boolean; resumen: string }
+
+function Redactar({ enviar, enfocado, invitar, cita, quitarCita }: {
+  enviar: (texto: string, foto?: Blob) => Promise<string | null>; enfocado: (si: boolean) => void; invitar?: () => void
+  cita?: CitaRedactar | null; quitarCita?: () => void
+}) {
   const [texto, setTexto] = useState('')
   const [foto, setFoto] = useState<{ blob: Blob; url: string } | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [enviando, setEnviando] = useState(false)
   const campo = useRef<HTMLTextAreaElement>(null)
   const selector = useRef<HTMLInputElement>(null)
+
+  // Al elegir un mensaje para responder, el cursor queda listo para escribir.
+  useEffect(() => { if (cita) campo.current?.focus() }, [cita?.id]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Crece con el texto hasta ~5 líneas.
   useLayoutEffect(() => {
@@ -547,6 +683,18 @@ function Redactar({ enviar, enfocado, invitar }: { enviar: (texto: string, foto?
   return (
     <div className="redactar">
       {error && <p className="error">{error}</p>}
+      {cita && (
+        <div className="cita-previa">
+          <span className={`cita ${cita.mio ? 'de-mi' : 'de-otro'}`}>
+            <span className="cita-cuerpo">
+              <span className="cita-autor">{cita.autor}</span>
+              <span className="cita-texto">{cita.resumen}</span>
+            </span>
+          </span>
+          <button className="icono-boton chico" aria-label="No responder" disabled={enviando}
+            onPointerDown={e => e.preventDefault()} onClick={quitarCita}><Icono n="cerrar" /></button>
+        </div>
+      )}
       {foto && (
         <div className="foto-previa">
           <img src={foto.url} alt="Foto por enviar" />

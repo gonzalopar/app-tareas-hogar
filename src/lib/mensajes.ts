@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { supabase } from './supabase.ts'
 import { DEMO } from './demo.ts'
 import type { Invitacion } from './invitacion.ts'
+export { resumenMensaje } from './citas.ts'
 
 export interface Mensaje {
   id: number; de_id: number; para_id: number; texto: string; creado_en: string; leido_en: string | null
@@ -11,7 +12,10 @@ export interface Mensaje {
   foto_vencida?: boolean
   /** Invitación con formato (migración 016), o null. */
   invitacion?: Invitacion | null
+  /** Id del mensaje al que responde, citándolo (migración 017), o null. */
+  responde_a?: number | null
 }
+
 
 /** Las fotos del chat se borran 1 hora después de enviadas. */
 export const DURACION_FOTO = 3600_000
@@ -67,6 +71,7 @@ function demoMensajes(): Mensaje[] {
       formato: 'elegante', titulo: 'Nuestro aniversario', inicio: new Date(ahora + 6 * 86400000).toISOString(), duracion_min: 180,
       lugar: 'Hotel W, Isidora Goyenechea 3000', mensaje: 'Siete años y contando.', estado: 'pendiente',
     } },
+    { ...m(9, 1, 0.25, '¡Dale! Yo compro las cosas'), responde_a: 5 },
   ])
 }
 
@@ -113,11 +118,11 @@ export function useMensajes() {
   }, [recargar])
 
   /** Guarda el mensaje; la base de datos avisa al otro perfil. */
-  const enviar = useCallback(async (de: number, para: number, texto: string, foto?: Blob, invitacion?: Invitacion): Promise<string | null> => {
+  const enviar = useCallback(async (de: number, para: number, texto: string, foto?: Blob, invitacion?: Invitacion, respondeA?: number): Promise<string | null> => {
     texto = texto.trim()
     if (!texto && !foto) return null
     if (DEMO) {
-      const m: Mensaje = { id: Date.now(), de_id: de, para_id: para, texto, creado_en: new Date().toISOString(), leido_en: null, foto: foto ? URL.createObjectURL(foto) : null, invitacion: invitacion ?? null }
+      const m: Mensaje = { id: Date.now(), de_id: de, para_id: para, texto, creado_en: new Date().toISOString(), leido_en: null, foto: foto ? URL.createObjectURL(foto) : null, invitacion: invitacion ?? null, responde_a: respondeA ?? null }
       demo.current = unir(demo.current, [m]); setMensajes([...demo.current]); return null
     }
     let ruta: string | null = null
@@ -126,7 +131,7 @@ export function useMensajes() {
       const sub = await supabase.storage.from('fotos').upload(ruta, foto, { contentType: 'image/jpeg' })
       if (sub.error) return 'No se pudo subir la foto: ' + sub.error.message
     }
-    const r = await supabase.from('mensajes').insert({ de_id: de, para_id: para, texto, ...(ruta ? { foto: ruta } : {}), ...(invitacion ? { invitacion } : {}) }).select().single()
+    const r = await supabase.from('mensajes').insert({ de_id: de, para_id: para, texto, ...(ruta ? { foto: ruta } : {}), ...(invitacion ? { invitacion } : {}), ...(respondeA ? { responde_a: respondeA } : {}) }).select().single()
     if (r.error) return r.error.message
     // La notificación al otro teléfono la pide la base de datos al guardar el mensaje (migración 008).
     setMensajes(ms => unir(ms, [r.data as Mensaje]))
