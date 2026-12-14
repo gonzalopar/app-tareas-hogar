@@ -256,3 +256,44 @@ export function usePololeo(perfilId: number) {
     guardarGusto, marcarGusto, borrarGusto, realizar, invitar,
   }
 }
+
+/**
+ * Cambios en el plan (y su evento de Google) de una invitación enviada por el chat. Se usan desde la
+ * tarjeta de la invitación, fuera de la pestaña Pololeo: leen el plan y la conexión directo de la base.
+ */
+async function planYConexion(planId: number): Promise<{ plan: Plan; c: Conexion | null; correo: string | null } | { error: string }> {
+  const [p, a] = await Promise.all([
+    supabase.from('pololeo_planes').select('*').eq('id', planId).maybeSingle(),
+    supabase.from('pololeo_ajustes').select('*').eq('id', 1).maybeSingle(),
+  ])
+  if (p.error || !p.data) return { error: p.error?.message ?? 'No se encontró el plan de la invitación.' }
+  const aj = a.data as AjustesPololeo | null
+  return { plan: p.data as Plan, c: aj?.calendario_url && aj.calendario_clave ? { url: aj.calendario_url, clave: aj.calendario_clave } : null, correo: aj?.invitado_correo ?? null }
+}
+
+/** Mueve el plan de la invitación a la nueva fecha y actualiza el evento (Google avisa a la invitada). */
+export async function moverPlanInvitacion(planId: number, inicio: string): Promise<string | null> {
+  if (DEMO) return null
+  const r = await planYConexion(planId)
+  if ('error' in r) return r.error
+  const plan = { ...r.plan, inicio }
+  if (r.c && plan.evento_id) {
+    const ev = await guardarEvento(r.c, plan, r.correo ? [r.correo] : [])
+    if (ev.error) return `No se pudo mover el evento en Google Calendar: ${ev.error}`
+  }
+  const u = await supabase.from('pololeo_planes').update({ inicio }).eq('id', planId)
+  return u.error?.message ?? null
+}
+
+/** Cancela el plan de la invitación y borra su evento de Google Calendar. */
+export async function cancelarPlanInvitacion(planId: number): Promise<string | null> {
+  if (DEMO) return null
+  const r = await planYConexion(planId)
+  if ('error' in r) return r.error
+  if (r.c && r.plan.evento_id) {
+    const e = await borrarEvento(r.c, r.plan.evento_id)
+    if (e) return `No se pudo borrar el evento de Google Calendar: ${e}`
+  }
+  const u = await supabase.from('pololeo_planes').update({ estado: 'cancelado' }).eq('id', planId)
+  return u.error?.message ?? null
+}

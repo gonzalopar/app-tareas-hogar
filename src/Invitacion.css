@@ -1,0 +1,147 @@
+/* ---------- Invitaciones con formato (chat) ---------- */
+.iv-velo { position: fixed; inset: 0; z-index: 20; background: #000d; display: flex; align-items: center; justify-content: center; padding: calc(env(safe-area-inset-top) + 16px) 16px calc(env(safe-area-inset-bottom) + 16px); animation: aparece .2s ease-out; overflow-y: auto; }
+.iv-marco { width: 100%; max-width: 400px; display: flex; flex-direction: column; gap: 14px; margin: auto 0; animation: iv-abre .35s cubic-bezier(.2, .9, .3, 1.2); }
+@keyframes iv-abre { from { transform: scale(.85) rotate(-2deg); opacity: 0 } }
+
+.iv { position: relative; overflow: hidden; border-radius: 20px; padding: 26px 22px; text-align: center; overflow-wrap: anywhere; }
+.iv-contenido { position: relative; }
+.iv-cerrar { position: absolute; top: 8px; right: 8px; z-index: 3; width: 40px; height: 40px; display: grid; place-items: center; color: inherit; opacity: .7; }
+.iv-adorno { font-size: 22px; line-height: 1; margin-bottom: 6px; }
+.iv-encabezado { font-size: 12px; letter-spacing: .2em; text-transform: uppercase; padding: 0 24px; }
+.iv-titulo { margin: 10px 0 6px; line-height: 1.1; }
+.iv-separador { margin: 12px auto; width: 60%; height: 1px; }
+.iv-dia { font-size: 18px; }
+.iv-hora { font-size: 26px; margin-top: 2px; }
+.iv-lugar { margin-top: 12px; font-size: 14px; }
+.iv-lugar a { color: inherit; text-decoration: underline; }
+.iv-mensaje { margin-top: 12px; font-size: 15px; white-space: pre-line; opacity: .95; }
+.iv-firma { margin-top: 16px; }
+
+/* Romántica: vino y dorado, manuscrita */
+.iv-romantica { background: radial-gradient(circle at 50% 0%, #8f1a43, #3a0a1c 75%); color: #f7e6c4; border: 2px solid #d4a85a; box-shadow: inset 0 0 0 6px #3a0a1c, inset 0 0 0 7px #d4a85a88; }
+.iv-romantica .iv-encabezado { color: #e0b65f; }
+.iv-romantica .iv-titulo { font-family: 'Great Vibes', cursive; font-size: 46px; color: #f3d48a; font-weight: 400; }
+.iv-romantica .iv-separador { background: linear-gradient(90deg, transparent, #d4a85a, transparent); }
+.iv-romantica .iv-dia, .iv-romantica .iv-hora { font-family: 'Cormorant Garamond', serif; font-weight: 600; }
+.iv-romantica .iv-mensaje { font-family: 'Cormorant Garamond', serif; font-style: italic; font-size: 18px; }
+.iv-romantica .iv-firma { font-family: 'Great Vibes', cursive; font-size: 28px; color: #e0b65f; }
+
+/* Elegante: blanco y dorado, como de matrimonio */
+.iv-elegante { background: #fffdf8; color: #4a3f2a; border: 1px solid #c9a95c; box-shadow: inset 0 0 0 10px #fffdf8, inset 0 0 0 11px #c9a95c; }
+.iv-elegante .iv-adorno { color: #c9a95c; }
+.iv-elegante .iv-encabezado { color: #a8873e; font-family: 'Josefin Sans', sans-serif; }
+.iv-elegante .iv-titulo { font-family: 'Great Vibes', cursive; font-size: 48px; color: #8a6a24; }
+.iv-elegante .iv-separador { background: #c9a95c; }
+.iv-elegante .iv-dia, .iv-elegante .iv-hora { font-family: 'Josefin Sans', sans-serif; text-transform: uppercase; letter-spacing: .08em; }
+.iv-elegante .iv-hora { font-size: 22px; }
+.iv-elegante .iv-mensaje { font-family: 'Cormorant Garamond', serif; font-style: italic; font-size: 18px; }
+.iv-elegante .iv-firma { font-family: 'Great Vibes', cursive; font-size: 30px; color: #8a6a24; }
+
+/* Gala: negro y oro, art déco */
+.iv-gala { background: #0d0d0f; color: #e9d9a6; border: 1px solid #c9a24a; box-shadow: inset 0 0 0 8px #0d0d0f, inset 0 0 0 9px #c9a24a66; padding: 50px 22px 46px; }
+.iv-rayos { position: absolute; left: 0; right: 0; top: 0; width: 100%; height: 40px; stroke: #c9a24a; stroke-width: 1; }
+.iv-rayos.abajo { top: auto; bottom: 0; transform: scaleY(-1); }
+.iv-gala .iv-encabezado { color: #c9a24a; font-family: 'Oswald', sans-serif; letter-spacing: .35em; }
+.iv-gala .iv-titulo { font-family: 'Bebas Neue', sans-serif; font-size: 54px; letter-spacing: .03em; line-height: 1; background: linear-gradient(#f6e3a1, #b8862b); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.iv-gala .iv-separador { background: #c9a24a; width: 40%; }
+.iv-gala .iv-dia, .iv-gala .iv-hora { font-family: 'Oswald', sans-serif; letter-spacing: .12em; text-transform: uppercase; }
+.iv-gala .iv-hora { color: #f6e3a1; }
+.iv-gala .iv-mensaje { font-family: 'Cormorant Garamond', serif; font-style: italic; font-size: 19px; }
+.iv-gala .iv-firma { font-family: 'Cormorant Garamond', serif; font-style: italic; font-size: 20px; color: #c9a24a; }
+
+/* Fiesta: noche de club, neón sobrio */
+.iv-fiesta { background: radial-gradient(circle at 50% -10%, #3b1d5e, #120a1f 60%, #08060c); color: #f1e9ff; border: 1px solid #ff4fa366; }
+.iv-fiesta .iv-encabezado { font-family: 'Space Mono', monospace; color: #ff7cc0; letter-spacing: .25em; }
+.iv-fiesta .iv-encabezado::before { content: '// '; } .iv-fiesta .iv-encabezado::after { content: ' //'; }
+.iv-fiesta .iv-titulo { font-family: 'Bebas Neue', sans-serif; font-size: 58px; line-height: .95; color: #fff; text-shadow: 0 0 6px #ff4fa3, 0 0 18px #ff4fa3aa, 0 0 36px #ff4fa355; }
+.iv-fiesta .iv-separador { background: linear-gradient(90deg, transparent, #63e6ff, transparent); }
+.iv-fiesta .iv-dia, .iv-fiesta .iv-hora { font-family: 'Space Mono', monospace; font-weight: 700; }
+.iv-fiesta .iv-hora { color: #63e6ff; }
+.iv-fiesta .iv-firma { font-family: 'Space Mono', monospace; font-size: 14px; color: #ff7cc0; }
+
+/* Ruta: mapa topográfico, outdoor */
+.iv-ruta { background: #1f3326; color: #eef2e4; border: 1px solid #f08a3c; }
+.iv-topo { position: absolute; inset: 0; width: 100%; height: 100%; opacity: .22; fill: none; stroke: #cfe3b8; stroke-width: 1; }
+.iv-ruta .iv-adorno { color: #f08a3c; font-size: 16px; }
+.iv-ruta .iv-encabezado { font-family: 'Space Mono', monospace; color: #f08a3c; letter-spacing: .2em; font-weight: 700; }
+.iv-ruta .iv-titulo { font-family: 'Oswald', sans-serif; font-weight: 700; font-size: 38px; text-transform: uppercase; line-height: 1.05; }
+.iv-ruta .iv-separador { background: #f08a3c; height: 3px; width: 50px; }
+.iv-ruta .iv-dia, .iv-ruta .iv-hora { font-family: 'Oswald', sans-serif; text-transform: uppercase; letter-spacing: .06em; }
+.iv-ruta .iv-hora { color: #f08a3c; }
+.iv-ruta .iv-lugar, .iv-ruta .iv-mensaje { font-family: 'Space Mono', monospace; font-size: 13px; }
+.iv-ruta .iv-firma { font-family: 'Space Mono', monospace; font-size: 13px; color: #b9c9a8; }
+
+/* Cordillera: montaña al atardecer, camping y escapadas */
+.iv-cordillera { background: linear-gradient(180deg, #0e1a2b 0%, #22395a 38%, #d9814a 62%, #f2b36b 70%); color: #fff; padding-bottom: 0; }
+.iv-estrella { position: absolute; width: 2px; height: 2px; background: #fff; border-radius: 50%; }
+.iv-cordillera .iv-encabezado { font-family: 'Oswald', sans-serif; letter-spacing: .3em; color: #ffd9a8; }
+.iv-cordillera .iv-titulo { font-family: 'Bebas Neue', sans-serif; font-size: 52px; letter-spacing: .03em; line-height: .95; }
+.iv-montanas { display: block; width: calc(100% + 44px); height: 110px; margin: 6px -22px 0; }
+.iv-bajo { background: #16241a; margin: 0 -22px; padding: 12px 22px 22px; }
+.iv-cordillera .iv-dia, .iv-cordillera .iv-hora { font-family: 'Oswald', sans-serif; text-transform: uppercase; letter-spacing: .06em; }
+.iv-cordillera .iv-hora { color: #f2b36b; }
+.iv-cordillera .iv-lugar, .iv-cordillera .iv-mensaje { color: #d7e3cf; }
+.iv-cordillera .iv-firma { font-family: 'Oswald', sans-serif; font-size: 14px; letter-spacing: .1em; color: #f2b36b; text-transform: uppercase; }
+
+/* Respuestas */
+.iv-acciones { display: flex; flex-direction: column; gap: 10px; align-items: center; color: #f1f1f5; }
+.iv-botones { display: flex; gap: 10px; width: 100%; }
+.iv-boton { flex: 1; min-height: 50px; border-radius: 25px; font-weight: 700; font-size: 16px; padding: 0 12px; }
+.iv-boton:disabled { opacity: .45; }
+.iv-boton.no { border: 1px solid currentColor; }
+.iv-nota-estado { font-size: 15px; text-align: center; line-height: 1.4; }
+.iv-enlace { font-size: 14px; text-decoration: underline; opacity: .8; padding: 6px; color: inherit; }
+.iv-a-romantica .iv-boton.si { background: linear-gradient(#e8c06a, #b88a33); color: #3a0a1c; } .iv-a-romantica .iv-boton.no { color: #f3d48a; }
+.iv-a-elegante .iv-boton { font-family: 'Josefin Sans', sans-serif; letter-spacing: .06em; } .iv-a-elegante .iv-boton.si { background: #8a6a24; color: #fffdf8; } .iv-a-elegante .iv-boton.no { color: #e8d6a8; }
+.iv-a-gala .iv-boton { font-family: 'Oswald', sans-serif; letter-spacing: .1em; text-transform: uppercase; } .iv-a-gala .iv-boton.si { background: linear-gradient(#f0d58c, #b8862b); color: #1a1405; } .iv-a-gala .iv-boton.no { color: #e9d9a6; }
+.iv-a-fiesta .iv-boton.si { background: #ff4fa3; color: #1a0612; box-shadow: 0 0 16px #ff4fa388; } .iv-a-fiesta .iv-boton.no { color: #63e6ff; }
+.iv-a-ruta .iv-boton { font-family: 'Oswald', sans-serif; letter-spacing: .08em; text-transform: uppercase; } .iv-a-ruta .iv-boton.si { background: #f08a3c; color: #1d1206; } .iv-a-ruta .iv-boton.no { color: #eef2e4; }
+.iv-a-cordillera .iv-boton { font-family: 'Oswald', sans-serif; letter-spacing: .08em; text-transform: uppercase; } .iv-a-cordillera .iv-boton.si { background: #f2b36b; color: #1d1206; } .iv-a-cordillera .iv-boton.no { color: #f2b36b; }
+.iv-no-puedo { width: 100%; background: #15151a; border-radius: 20px; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+.iv-no-puedo h3 { font-size: 17px; font-weight: 500; }
+.iv-fila { display: flex; gap: 8px; }
+.iv-no-puedo input, .iv-no-puedo textarea { flex: 1; min-width: 0; min-height: 46px; border-radius: 12px; border: 1px solid #ffffff2a; background: #212128; color: #f1f1f5; padding: 10px 12px; font: inherit; font-size: 15px; color-scheme: dark; }
+.iv-no-puedo .iv-boton.no { color: #f1f1f5; } .iv-no-puedo .iv-boton.si { background: #ffc53d; color: #241a00; }
+
+/* Tarjeta en el chat */
+html[data-tema] .burbuja.con-invitacion.mia, html[data-tema] .burbuja.con-invitacion.suya { background: none; box-shadow: none; padding: 0; max-width: 270px; flex-direction: column; align-items: flex-end; gap: 2px; color: var(--texto2); }
+html[data-tema] .burbuja.con-invitacion.suya { align-items: flex-start; }
+.iv-tarjeta { display: flex; flex-direction: column; width: 260px; border-radius: 18px; overflow: hidden; text-align: left; box-shadow: 0 6px 18px #0006; --t-fondo: #3a0a1c; --t-sobre: #8f1a43; --t-acento: #e0b65f; --t-texto: #f7e6c4; background: var(--t-fondo); color: var(--t-texto); border: 1px solid var(--t-acento); }
+.iv-sobre { height: 70px; position: relative; display: grid; place-items: center; background: var(--t-sobre); }
+.iv-sobre::after { content: ''; position: absolute; inset: 0; background: linear-gradient(to bottom right, transparent 49.5%, #0002 50%) left / 50% 100% no-repeat, linear-gradient(to bottom left, transparent 49.5%, #0002 50%) right / 50% 100% no-repeat; }
+.iv-sello { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; font-size: 20px; z-index: 1; background: radial-gradient(var(--t-acento), color-mix(in srgb, var(--t-acento) 60%, #000)); box-shadow: 0 2px 6px #0006; }
+.iv-t-cuerpo { padding: 10px 14px 12px; display: flex; flex-direction: column; gap: 3px; }
+.iv-t-etiqueta { font-size: 11px; letter-spacing: .12em; text-transform: uppercase; font-weight: 700; color: var(--t-acento); }
+.iv-t-titulo { font-size: 19px; font-weight: 600; line-height: 1.2; }
+.iv-t-fecha { font-size: 13px; opacity: .9; }
+.iv-t-fecha.tachada { text-decoration: line-through; opacity: .6; }
+.iv-t-pie { margin-top: 6px; display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 12px; }
+.iv-cuenta { background: var(--t-acento); color: var(--t-fondo); border-radius: 10px; padding: 3px 8px; font-weight: 700; }
+.iv-estado { font-weight: 700; margin-left: auto; }
+.iv-estado.e-propuesta { color: var(--t-acento); }
+.iv-estado.e-rechazada, .iv-estado.e-cancelada { opacity: .75; }
+.iv-t-romantica .iv-t-titulo { font-family: 'Cormorant Garamond', serif; font-size: 21px; }
+.iv-t-elegante { --t-fondo: #fffdf8; --t-sobre: #efe6cf; --t-acento: #a8873e; --t-texto: #4a3f2a; }
+.iv-t-elegante .iv-t-titulo { font-family: 'Cormorant Garamond', serif; font-size: 21px; }
+.iv-t-gala { --t-fondo: #0d0d0f; --t-sobre: #1d1a12; --t-acento: #c9a24a; --t-texto: #e9d9a6; }
+.iv-t-gala .iv-t-titulo, .iv-t-fiesta .iv-t-titulo, .iv-t-cordillera .iv-t-titulo { font-family: 'Bebas Neue', sans-serif; font-size: 24px; font-weight: 400; letter-spacing: .02em; }
+.iv-t-fiesta { --t-fondo: #120a1f; --t-sobre: #3b1d5e; --t-acento: #ff4fa3; --t-texto: #f1e9ff; }
+.iv-t-ruta { --t-fondo: #1f3326; --t-sobre: #2c4a35; --t-acento: #f08a3c; --t-texto: #eef2e4; }
+.iv-t-ruta .iv-t-titulo { font-family: 'Oswald', sans-serif; text-transform: uppercase; }
+.iv-t-cordillera { --t-fondo: #16241a; --t-sobre: #22395a; --t-acento: #f2b36b; --t-texto: #eef2e4; }
+
+/* Selector de formato */
+.iv-formatos { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.iv-mini { height: 58px; border-radius: 12px; padding: 0 6px; display: grid; place-items: center; box-shadow: none; outline: 2px solid transparent; outline-offset: 2px; }
+.iv-mini.sel { outline-color: var(--primario); }
+.iv-mini-nombre { position: relative; font-size: 14px; font-weight: 700; }
+.iv-mini.iv-romantica .iv-mini-nombre, .iv-mini.iv-elegante .iv-mini-nombre { font-family: 'Great Vibes', cursive; font-size: 21px; font-weight: 400; }
+.iv-mini.iv-elegante { box-shadow: inset 0 0 0 4px #fffdf8, inset 0 0 0 5px #c9a95c; color: #8a6a24; }
+.iv-mini.iv-romantica { color: #f3d48a; }
+.iv-mini.iv-gala .iv-mini-nombre { font-family: 'Oswald', sans-serif; letter-spacing: .08em; text-transform: uppercase; color: #e9d9a6; }
+.iv-mini.iv-fiesta .iv-mini-nombre { font-family: 'Bebas Neue', sans-serif; font-size: 20px; font-weight: 400; text-shadow: 0 0 8px #ff4fa3; }
+.iv-mini.iv-ruta .iv-mini-nombre { font-family: 'Oswald', sans-serif; text-transform: uppercase; }
+.iv-mini.iv-cordillera { background: linear-gradient(180deg, #22395a, #d9814a); }
+.iv-mini.iv-cordillera .iv-mini-nombre { font-family: 'Bebas Neue', sans-serif; font-size: 20px; font-weight: 400; }
+.iv-para { font-size: 13px; color: var(--texto2); padding-left: 4px; }
+.iv-formatos .iv-mini { padding: 0 6px; }
