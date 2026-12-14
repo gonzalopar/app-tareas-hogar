@@ -18,6 +18,7 @@ import { Campo, HojaInferior } from './Hoja.tsx'
 import { HojaInvitar, HojaInvitarEnlace, Pololeo } from './Pololeo.tsx'
 import { esDueno } from './lib/pololeo.ts'
 import { usePololeo } from './lib/pololeoDatos.ts'
+import { Control, type VistaControl } from './Control.tsx'
 import './App.css'
 
 const fmtHora = new Intl.DateTimeFormat('es-CL', { timeZone: ZONA, hour: '2-digit', minute: '2-digit' })
@@ -133,10 +134,19 @@ function Ingreso() {
   )
 }
 
-type Pestana = 'mias' | 'lista' | 'puntajes' | 'premios' | 'peliculas' | 'pololeo' | 'mensajes'
-const PESTANAS: Pestana[] = ['mias', 'lista', 'puntajes', 'premios', 'peliculas', 'pololeo', 'mensajes']
-/** La pestaña va en la dirección (#mensajes): así una notificación abre el chat y el service worker sabe si está a la vista. */
+type Pestana = 'mias' | 'lista' | 'puntajes' | 'premios' | 'peliculas' | 'pololeo' | 'mensajes' | VistaControl
+const PESTANAS: Pestana[] = ['mias', 'lista', 'puntajes', 'premios', 'peliculas', 'pololeo', 'mensajes', 'tv', 'pc', 'voz']
+/** Dos pestañas principales: Hogar (todo lo de antes) y Control (dispositivos). Cada una tiene sus subpestañas abajo. */
+type Seccion = 'hogar' | 'control'
+const DE_CONTROL: Pestana[] = ['tv', 'pc', 'voz']
+const seccionDe = (p: Pestana): Seccion => DE_CONTROL.includes(p) ? 'control' : 'hogar'
+/** La subpestaña va en la dirección (#mensajes, #tv): así una notificación abre el chat y el service worker sabe si está a la vista. */
 const pestanaInicial = (): Pestana => PESTANAS.find(p => '#' + p === location.hash) ?? 'mias'
+/** Última subpestaña usada en cada sección, para volver a ella al cambiar de sección. */
+const ultimaDe = (s: Seccion): Pestana => {
+  const p = localStorage.getItem('ultima-' + s) as Pestana | null
+  return p && PESTANAS.includes(p) && seccionDe(p) === s ? p : s === 'hogar' ? 'mias' : 'tv'
+}
 type Hoja = { tipo: 'editar'; tarea: Tarea | null } | { tipo: 'excel' } | { tipo: 'perfil' } | { tipo: 'recompensa'; r: Recompensa | null } | { tipo: 'ajuste'; clase: Ajuste['tipo'] } | { tipo: 'invitar' } | { tipo: 'invitarEnlace' } | null
 
 function Hogar() {
@@ -153,6 +163,7 @@ function Hogar() {
 
   const setPestana = (p: Pestana) => {
     setPestanaEstado(p)
+    localStorage.setItem('ultima-' + seccionDe(p), p)
     history.replaceState(history.state, '', location.pathname + location.search + (p === 'mias' ? '' : '#' + p))
     if (p !== 'mensajes') setEscribiendo(false)
   }
@@ -194,12 +205,16 @@ function Hogar() {
   const avisos = datos.solicitudes.filter(x => x.estado === 'pendiente' && x.destinatario_id === perfil.id).length
     + datos.ajustes.filter(a => a.estado === 'pendiente' && a.perfil_id !== perfil.id).length
   const otro = datos.perfiles.find(p => p.id !== perfil.id)!
-  const titulos: Record<Pestana, string> = { mias: 'Mis tareas', lista: 'Todas las tareas', puntajes: 'Puntajes', premios: 'Premios', peliculas: 'Películas', pololeo: 'Pololeo', mensajes: otro.nombre }
+  const titulos: Record<Pestana, string> = { mias: 'Mis tareas', lista: 'Todas las tareas', puntajes: 'Puntajes', premios: 'Premios', peliculas: 'Películas', pololeo: 'Pololeo', mensajes: otro.nombre, tv: 'Televisor', pc: 'Computador', voz: 'Por voz' }
   // Pololeo es solo del perfil de Gonzalo.
   const conPololeo = esDueno(perfil.nombre)
   const pestanaVisible: Pestana = pestana === 'pololeo' && !conPololeo ? 'mias' : pestana
-  const navegacion = ([['mias', 'tareas', 'Mis tareas'], ['lista', 'lista', 'Tareas'], ['puntajes', 'trofeo', 'Puntajes'], ['premios', 'regalo', 'Premios'], ['peliculas', 'pelicula', 'Películas'], ['pololeo', 'corazon', 'Pololeo'], ['mensajes', 'chat', 'Mensajes']] as const)
-    .filter(([id]) => id !== 'pololeo' || conPololeo)
+  const seccion = seccionDe(pestanaVisible)
+  const navegacion = (seccion === 'control'
+    ? [['tv', 'tv', 'TV'], ['pc', 'pc', 'PC'], ['voz', 'microfono', 'Voz']] as const
+    : ([['mias', 'tareas', 'Mis tareas'], ['lista', 'lista', 'Tareas'], ['puntajes', 'trofeo', 'Puntajes'], ['premios', 'regalo', 'Premios'], ['peliculas', 'pelicula', 'Películas'], ['pololeo', 'corazon', 'Pololeo'], ['mensajes', 'chat', 'Mensajes']] as const)
+      .filter(([id]) => id !== 'pololeo' || conPololeo))
+  const pendientesHogar = avisos + noLeidos
 
   return (
     <div className="app">
@@ -208,6 +223,14 @@ function Hogar() {
           ? <span className="avatar-barra"><Avatar perfil={otro} /></span>
           : <img className="logo-barra" src="logo.webp" alt="" width={60} height={36} />}
         <h1>{titulos[pestanaVisible]}</h1>
+        <div className="secciones" role="tablist" aria-label="Sección">
+          <button role="tab" aria-label="Hogar" title="Hogar" aria-selected={seccion === 'hogar'} className={seccion === 'hogar' ? 'sel' : ''} onClick={() => seccion !== 'hogar' && setPestana(ultimaDe('hogar'))}>
+            <Icono n="casa" />{seccion !== 'hogar' && pendientesHogar > 0 && <span className="insignia">{pendientesHogar}</span>}
+          </button>
+          <button role="tab" aria-label="Control" title="Control" aria-selected={seccion === 'control'} className={seccion === 'control' ? 'sel' : ''} onClick={() => seccion !== 'control' && setPestana(ultimaDe('control'))}>
+            <Icono n="tv" />
+          </button>
+        </div>
         {pestanaVisible === 'lista' && (
           <button className="icono-boton" aria-label="Cargar Excel" onClick={() => setHoja({ tipo: 'excel' })}><Icono n="subir" /></button>
         )}
@@ -222,6 +245,7 @@ function Hogar() {
         {pestanaVisible === 'peliculas' && <Peliculas pelis={pelis} perfil={perfil} perfiles={datos.perfiles} />}
         {pestanaVisible === 'pololeo' && <PestanaPololeo perfilId={perfil.id} ahora={ahora} />}
         {pestanaVisible === 'mensajes' && <Chat chat={chat} perfil={perfil} otro={otro} />}
+        {seccion === 'control' && <Control vista={pestanaVisible as VistaControl} perfil={perfil} />}
       </main>
 
       {pestanaVisible === 'premios' && datos.premios && (
