@@ -180,6 +180,27 @@ export function usePololeo(perfilId: number) {
     return null
   }
 
+  /**
+   * Crea un evento desde el chat y la invita: queda en el calendario de él al tiro y a ella le llega la
+   * invitación de Google para aceptar. También queda como plan confirmado en la agenda de Pololeo.
+   */
+  const invitar = async (datos: Pick<Plan, 'titulo' | 'categoria' | 'inicio' | 'duracion_min' | 'lugar' | 'notas'>, correo: string): Promise<{ error: string | null; plan?: Plan }> => {
+    const c = conexion()
+    if (!c && !DEMO) return { error: 'Primero conecta Google Calendar en Pololeo → Sugerencias y Google Calendar.' }
+    const r = await insertarPlan({ ...datos, estado: 'planificado', invitada: true })
+    if (r.error || !r.plan) return { error: r.error }
+    let evento_id: string | null = null
+    if (c && !DEMO) {
+      const ev = await guardarEvento(c, r.plan, [correo])
+      if (ev.error) { await actualizarPlan(r.plan.id, { estado: 'cancelado' }); return { error: `No se pudo crear el evento en Google Calendar: ${ev.error}` } }
+      evento_id = ev.id ?? null
+    }
+    const e = await actualizarPlan(r.plan.id, { estado: 'confirmado', evento_id })
+    if (e) return { error: e }
+    if (correo !== (DEMO ? demo.current : estado).ajustes.invitado_correo) await guardarAjustes({ invitado_correo: correo })
+    return { error: null, plan: { ...r.plan, estado: 'confirmado', evento_id } }
+  }
+
   /** Cancela el plan y borra su evento del calendario. */
   const cancelar = async (p: Plan): Promise<string | null> => {
     const c = conexion()
@@ -232,6 +253,6 @@ export function usePololeo(perfilId: number) {
   return {
     ...estado, disponible, cargando, error, limpiarError: () => setError(null),
     guardarPanorama, insertarPlan, actualizarPlan, sugerir, confirmar, editarPlan, cancelar, guardarFecha, borrarFecha, guardarAjustes,
-    guardarGusto, marcarGusto, borrarGusto, realizar,
+    guardarGusto, marcarGusto, borrarGusto, realizar, invitar,
   }
 }

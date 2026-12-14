@@ -31,10 +31,10 @@ export async function probar(c: Conexion): Promise<string | null> {
   return r.error ?? null
 }
 
-/** Crea o actualiza el evento del plan. Devuelve el id del evento. */
-export async function guardarEvento(c: Conexion, p: Plan): Promise<{ id?: string; error?: string }> {
-  const descripcion = [p.notas, 'Agendado desde Pololeo.'].filter(Boolean).join('\n\n')
-  const r = await llamar(c, { accion: 'guardar', id: p.evento_id, titulo: p.titulo, inicio: p.inicio, fin: finDe(p).toISOString(), lugar: p.lugar, descripcion })
+/** Crea o actualiza el evento del plan (con invitados, Google les envía la invitación). Devuelve el id del evento. */
+export async function guardarEvento(c: Conexion, p: Plan, invitados: string[] = []): Promise<{ id?: string; error?: string }> {
+  const descripcion = [p.notas, invitados.length ? '' : 'Agendado desde Pololeo.'].filter(Boolean).join('\n\n')
+  const r = await llamar(c, { accion: 'guardar', id: p.evento_id, titulo: p.titulo, inicio: p.inicio, fin: finDe(p).toISOString(), lugar: p.lugar, descripcion, invitados })
   return r.error ? { error: r.error } : { id: r.id }
 }
 

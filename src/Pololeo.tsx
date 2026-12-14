@@ -2,7 +2,8 @@ import { useMemo, useState, type FormEvent } from 'react'
 import { Campo, HojaInferior } from './Hoja.tsx'
 import { Icono } from './Icono.tsx'
 import { ZONA } from './lib/semana.ts'
-import type { usePololeo } from './lib/pololeoDatos.ts'
+import { usePololeo } from './lib/pololeoDatos.ts'
+import { DEMO } from './lib/demo.ts'
 import { nuevaClave, probar, scriptConClave } from './lib/calendario.ts'
 import {
   CATEGORIAS, DURACION_POR_DEFECTO, EMOJI_CATEGORIA, NOMBRE_CATEGORIA, diaLocal, enlaceGoogleCalendar, instanteDe, partesDe,
@@ -112,7 +113,7 @@ export function Pololeo({ polo, ahora }: { polo: Datos; ahora: Date }) {
                   <span className="tarea-nombre">{p.titulo}</span>
                   <span className="tarea-meta">{p.inicio ? fmtCuando.format(new Date(p.inicio)) : 'Sin fecha'}{p.lugar ? ` · ${p.lugar}` : ''}</span>
                   <span className={`estado-plan ${p.estado}`}>
-                    {p.estado === 'confirmado' ? (p.evento_id ? <><Icono n="calendario" /> En tu calendario</> : <><Icono n="check" /> Confirmado</>) : 'Por confirmar'}
+                    {p.estado === 'confirmado' ? (p.evento_id ? <><Icono n="calendario" /> {p.invitada ? 'En tu calendario · invitación enviada' : 'En tu calendario'}</> : <><Icono n="check" /> Confirmado</>) : 'Por confirmar'}
                   </span>
                   {p.estado === 'confirmado' && !p.evento_id && p.inicio && calendario && (
                     <span className="enlace-calendario" role="button" onClick={e => { e.stopPropagation(); void hacer(() => polo.editarPlan(p, {})) }}>Agendar en Google Calendar</span>
@@ -661,6 +662,83 @@ function HojaGusto({ g, polo, cerrar, planificar }: { g: Gusto; polo: Datos; cer
         <button type="submit" className="boton lleno ancho">Guardar</button>
         {tipo === 'quiere' && !g.listo_en && <button type="button" className="boton tonal ancho" onClick={() => planificar({ ...g, texto, categoria })}>Planificar ahora</button>}
         <button type="button" className="boton texto peligro ancho" onClick={() => void borrar()}>Eliminar</button>
+      </form>
+    </HojaInferior>
+  )
+}
+
+/* ---------- Invitarla a un evento (desde el chat) ---------- */
+
+/** Hoja del chat para crear un evento e invitarla. Carga Pololeo solo mientras está abierta. */
+export function HojaInvitar({ perfilId, nombre, cerrar, avisarEnChat }: {
+  perfilId: number; nombre: string; cerrar: () => void; avisarEnChat: (texto: string) => Promise<string | null>
+}) {
+  const polo = usePololeo(perfilId)
+  if (polo.cargando) return <HojaInferior titulo={`Invitar a ${nombre}`} cerrar={cerrar}><div className="centro-chico"><div className="spinner" aria-label="Cargando" /></div></HojaInferior>
+  if (!polo.ajustes.calendario_url && !DEMO) return (
+    <HojaInferior titulo={`Invitar a ${nombre}`} cerrar={cerrar}>
+      <p className="secundario">Para invitarla, primero conecta tu Google Calendar en <b>Pololeo → Sugerencias y Google Calendar</b>.</p>
+      <button className="boton lleno ancho" onClick={cerrar}>Entendido</button>
+    </HojaInferior>
+  )
+  return <FormInvitar polo={polo} nombre={nombre} cerrar={cerrar} avisarEnChat={avisarEnChat} />
+}
+
+function FormInvitar({ polo, nombre, cerrar, avisarEnChat }: { polo: Datos; nombre: string; cerrar: () => void; avisarEnChat: (texto: string) => Promise<string | null> }) {
+  const [titulo, setTitulo] = useState('')
+  const [categoria, setCategoria] = useState<Categoria>('salida')
+  const [dia, setDia] = useState('')
+  const [hora, setHora] = useState('20:00')
+  const [duracion, setDuracion] = useState(DURACION_POR_DEFECTO)
+  const [lugar, setLugar] = useState('')
+  const [notas, setNotas] = useState('')
+  const [correo, setCorreo] = useState(polo.ajustes.invitado_correo ?? '')
+  const [mensaje, setMensaje] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+  const [enviando, setEnviando] = useState(false)
+
+  const invitar = async (e: FormEvent) => {
+    e.preventDefault()
+    if (!titulo.trim() || !dia) return setError('Falta qué y cuándo.')
+    const c = correo.trim().toLowerCase()
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(c)) return setError(`Revisa el correo de ${nombre}.`)
+    setEnviando(true); setError(null)
+    const inicio = instanteDe(dia, hora || '20:00').toISOString()
+    const r = await polo.invitar({ titulo: titulo.trim(), categoria, inicio, duracion_min: duracion, lugar: lugar.trim() || null, notas: notas.trim() || null }, c)
+    if (r.error) { setEnviando(false); return setError(r.error) }
+    if (mensaje) {
+      const lineas = [`📅 Te invité: ${titulo.trim()}`, fmtCuando.format(new Date(inicio)) + (lugar.trim() ? ` · ${lugar.trim()}` : ''), notas.trim(), 'Te llegó la invitación a tu calendario 💛']
+      const err = await avisarEnChat(lineas.filter(Boolean).join('\n'))
+      if (err) { setEnviando(false); return setError(`El evento quedó creado, pero no se pudo enviar el mensaje: ${err}`) }
+    }
+    setEnviando(false)
+    cerrar()
+  }
+
+  return (
+    <HojaInferior titulo={`Invitar a ${nombre}`} cerrar={cerrar}>
+      <form className="formulario" onSubmit={invitar}>
+        <Campo etiqueta="¿A qué?"><input value={titulo} onChange={e => setTitulo(e.target.value)} placeholder="Ej.: Cena en el peruano" maxLength={200} required /></Campo>
+        <ChipsCategoria valor={categoria} cambiar={setCategoria} />
+        <div className="fila-campos">
+          <Campo etiqueta="Día"><input type="date" value={dia} onChange={e => setDia(e.target.value)} required /></Campo>
+          <Campo etiqueta="Hora"><input type="time" value={hora} onChange={e => setHora(e.target.value)} /></Campo>
+        </div>
+        <div className="campo">
+          <span>Duración</span>
+          <div className="chips envolver">
+            {DURACIONES.map(([m, t]) => <button type="button" key={m} className={`chip${duracion === m ? ' sel' : ''}`} onClick={() => setDuracion(m)}>{t}</button>)}
+          </div>
+        </div>
+        <Campo etiqueta="Lugar (opcional)"><input value={lugar} onChange={e => setLugar(e.target.value)} placeholder="Restaurante, dirección…" /></Campo>
+        <Campo etiqueta="Nota para ella (opcional)"><textarea rows={2} value={notas} onChange={e => setNotas(e.target.value)} placeholder="Ponte linda, ropa cómoda…" /></Campo>
+        <Campo etiqueta={`Correo de ${nombre} (Google Calendar)`}><input type="email" inputMode="email" autoComplete="off" value={correo} onChange={e => setCorreo(e.target.value)} placeholder="correo@gmail.com" required /></Campo>
+        <div className="chips">
+          <button type="button" className={`chip${mensaje ? ' sel' : ''}`} onClick={() => setMensaje(!mensaje)}>{mensaje && <Icono n="check" />}Avisarle también por el chat</button>
+        </div>
+        {error && <p className="error">{error}</p>}
+        <button type="submit" className="boton lleno ancho" disabled={enviando}><Icono n="calendario" /> {enviando ? 'Invitando…' : 'Crear evento e invitarla'}</button>
+        <p className="nota">El evento queda en tu calendario y a ella le llega la invitación de Google para aceptarla.</p>
       </form>
     </HojaInferior>
   )

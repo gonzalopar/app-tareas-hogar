@@ -15,7 +15,7 @@ import { Avatar } from './Avatar.tsx'
 import { Peliculas } from './Peliculas.tsx'
 import { usePeliculas } from './lib/peliculas.ts'
 import { Campo, HojaInferior } from './Hoja.tsx'
-import { Pololeo } from './Pololeo.tsx'
+import { HojaInvitar, Pololeo } from './Pololeo.tsx'
 import { esDueno } from './lib/pololeo.ts'
 import { usePololeo } from './lib/pololeoDatos.ts'
 import './App.css'
@@ -137,7 +137,7 @@ type Pestana = 'mias' | 'lista' | 'puntajes' | 'premios' | 'peliculas' | 'polole
 const PESTANAS: Pestana[] = ['mias', 'lista', 'puntajes', 'premios', 'peliculas', 'pololeo', 'mensajes']
 /** La pestaña va en la dirección (#mensajes): así una notificación abre el chat y el service worker sabe si está a la vista. */
 const pestanaInicial = (): Pestana => PESTANAS.find(p => '#' + p === location.hash) ?? 'mias'
-type Hoja = { tipo: 'editar'; tarea: Tarea | null } | { tipo: 'excel' } | { tipo: 'perfil' } | { tipo: 'recompensa'; r: Recompensa | null } | { tipo: 'ajuste'; clase: Ajuste['tipo'] } | null
+type Hoja = { tipo: 'editar'; tarea: Tarea | null } | { tipo: 'excel' } | { tipo: 'perfil' } | { tipo: 'recompensa'; r: Recompensa | null } | { tipo: 'ajuste'; clase: Ajuste['tipo'] } | { tipo: 'invitar' } | null
 
 function Hogar() {
   const { datos, error, cargando, recargar } = useDatos(true)
@@ -233,7 +233,7 @@ function Hogar() {
 
       <div className={`pie${escribiendo ? ' escribiendo' : ''}`} ref={pie}>
         {pestanaVisible === 'mensajes' && chat.disponible && (
-          <Redactar enviar={(t, f) => chat.enviar(perfil.id, otro.id, t, f)} enfocado={setEscribiendo} />
+          <Redactar enviar={(t, f) => chat.enviar(perfil.id, otro.id, t, f)} enfocado={setEscribiendo} invitar={conPololeo ? () => setHoja({ tipo: 'invitar' }) : undefined} />
         )}
         <nav className={`navegacion${navegacion.length > 6 ? ' apretada' : ''}`}>
           {navegacion.map(([id, ic, txt]) => {
@@ -252,6 +252,7 @@ function Hogar() {
       {hoja?.tipo === 'excel' && <ImportarExcel datos={datos} cerrar={() => setHoja(null)} />}
       {hoja?.tipo === 'recompensa' && <EditarRecompensa r={hoja.r} cerrar={() => setHoja(null)} />}
       {hoja?.tipo === 'ajuste' && <NuevoAjuste clase={hoja.clase} perfil={perfil} otro={datos.perfiles.find(p => p.id !== perfil.id)!} cerrar={() => setHoja(null)} />}
+      {hoja?.tipo === 'invitar' && <HojaInvitar perfilId={perfil.id} nombre={otro.nombre} cerrar={() => setHoja(null)} avisarEnChat={t => chat.enviar(perfil.id, otro.id, t)} />}
       {hoja?.tipo === 'perfil' && (
         <HojaInferior titulo="Perfil" cerrar={() => setHoja(null)}>
           <div className="lista-opciones">
@@ -448,7 +449,7 @@ function EstadoAvisos({ perfil, otro }: { perfil: Perfil; otro: Perfil }) {
   )
 }
 
-function Redactar({ enviar, enfocado }: { enviar: (texto: string, foto?: Blob) => Promise<string | null>; enfocado: (si: boolean) => void }) {
+function Redactar({ enviar, enfocado, invitar }: { enviar: (texto: string, foto?: Blob) => Promise<string | null>; enfocado: (si: boolean) => void; invitar?: () => void }) {
   const [texto, setTexto] = useState('')
   const [foto, setFoto] = useState<{ blob: Blob; url: string } | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -499,6 +500,7 @@ function Redactar({ enviar, enfocado }: { enviar: (texto: string, foto?: Blob) =
         <input ref={selector} type="file" accept="image/*" hidden onChange={e => { void elegir(e.target.files?.[0]); e.target.value = '' }} />
         <button className="adjuntar" aria-label="Adjuntar foto" disabled={enviando}
           onPointerDown={e => e.preventDefault()} onClick={() => selector.current?.click()}><Icono n="camara" /></button>
+        {invitar && <button className="adjuntar" aria-label="Invitar a un evento" disabled={enviando} onClick={invitar}><Icono n="calendario" /></button>}
         <textarea ref={campo} rows={1} value={texto} placeholder={foto ? 'Agrega un comentario' : 'Mensaje'} aria-label="Mensaje" maxLength={4000}
           onChange={e => setTexto(e.target.value)} onFocus={() => enfocado(true)} onBlur={() => enfocado(false)}
           onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !matchMedia('(pointer: coarse)').matches) { e.preventDefault(); void mandar() } }} />
