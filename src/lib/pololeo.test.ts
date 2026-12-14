@@ -5,7 +5,7 @@ import { avisosDeFechas, elegirPanorama, esDueno, proximaOcurrencia, resumen, to
 const pan = (id: number, categoria: Panorama['categoria'], archivado = false): Panorama =>
   ({ id, titulo: `P${id}`, categoria, costo_estimado: null, notas: null, archivado, creado_en: '2026-01-01T00:00:00Z' })
 const plan = (id: number, panorama_id: number, estado: Plan['estado'], creado_en: string, extra: Partial<Plan> = {}): Plan => ({
-  id, panorama_id, titulo: `P${panorama_id}`, categoria: 'comida', estado, automatica: false, inicio: null, duracion_min: null,
+  id, panorama_id, gusto_id: null, titulo: `P${panorama_id}`, categoria: 'comida', estado, automatica: false, inicio: null, duracion_min: null,
   lugar: null, notas: null, evento_id: null, gasto: null, nota: null, comentario: null, repetir: null, creado_en, realizado_en: null, ...extra,
 })
 
@@ -73,4 +73,21 @@ test('instante y partes en hora de Chile', async () => {
   const { instanteDe, partesDe } = await import('./pololeo.ts')
   assert.equal(instanteDe('2026-12-20', '20:30').toISOString(), '2026-12-20T23:30:00.000Z')
   assert.deepEqual(partesDe('2026-12-20T23:30:00.000Z'), { dia: '2026-12-20', hora: '20:30' })
+})
+
+test('sugerencias: alterna entre lo que ella quiere y el banco', async () => {
+  const { elegirSugerencia, elegirGusto } = await import('./pololeo.ts')
+  const ahora = new Date('2026-12-14T15:00:00Z')
+  const g = (id: number, creado_en: string, extra = {}) => ({ id, texto: `G${id}`, tipo: 'quiere' as const, categoria: 'regalo' as const, listo_en: null, creado_en, ...extra })
+  const gustos = [g(1, '2026-12-01T00:00:00Z'), g(2, '2026-11-01T00:00:00Z'), g(3, '2026-12-12T00:00:00Z'), g(4, '2026-10-01T00:00:00Z', { listo_en: '2026-10-05T00:00:00Z' })]
+  // El más antiguo pendiente, anotado hace al menos una semana.
+  assert.equal(elegirGusto(gustos, [], ahora)?.id, 2)
+  assert.equal(elegirSugerencia([pan(1, 'comida')], gustos, [], ahora)?.tipo, 'gusto')
+  // Si la anterior fue de un gusto, ahora va un panorama.
+  const previa = [{ ...plan(9, 0, 'descartado', '2026-12-10T00:00:00Z'), panorama_id: null, gusto_id: 2 }]
+  assert.equal(elegirSugerencia([pan(1, 'comida')], gustos, previa, ahora)?.tipo, 'panorama')
+  // El gusto rechazado hace poco no se repite: va el siguiente.
+  assert.equal(elegirGusto(gustos, previa, ahora)?.id, 1)
+  // Sin panoramas disponibles, igual sugiere el gusto.
+  assert.equal(elegirSugerencia([], gustos, previa, ahora)?.tipo, 'gusto')
 })

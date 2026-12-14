@@ -719,6 +719,32 @@ function elegirPanorama(panoramas, planes, ahora, azar = Math.random) {
   }
   return candidatos[candidatos.length - 1];
 }
+var DIAS_ANTES_DE_SUGERIR_GUSTO = 7;
+function elegirGusto(gustos, planes, ahora) {
+  const enCurso = new Set(planes.filter((p) => EN_CURSO.includes(p.estado)).map((p) => p.gusto_id));
+  const rechazados = new Set(planes.filter((p) => p.estado === "descartado" && ahora.getTime() - Date.parse(p.creado_en) < 21 * DIA_MS).map((p) => p.gusto_id));
+  return gustos.filter((g) => g.tipo === "quiere" && !g.listo_en && !enCurso.has(g.id) && !rechazados.has(g.id) && ahora.getTime() - Date.parse(g.creado_en) >= DIAS_ANTES_DE_SUGERIR_GUSTO * DIA_MS).sort((a, b) => a.creado_en.localeCompare(b.creado_en))[0] ?? null;
+}
+function elegirSugerencia(panoramas, gustos, planes, ahora, azar = Math.random) {
+  const sugeridos = planes.filter((p) => p.estado === "sugerido" || p.estado === "descartado" || p.automatica).sort((a, b) => b.creado_en.localeCompare(a.creado_en));
+  const gusto = elegirGusto(gustos, planes, ahora);
+  const panorama = elegirPanorama(panoramas, planes, ahora, azar);
+  if (gusto && (sugeridos[0]?.gusto_id == null || !panorama)) return { tipo: "gusto", gusto };
+  if (panorama) return { tipo: "panorama", panorama };
+  return null;
+}
+function planDeSugerencia(s) {
+  return s.tipo === "gusto" ? { gusto_id: s.gusto.id, panorama_id: null, titulo: s.gusto.texto, categoria: s.gusto.categoria } : { gusto_id: null, panorama_id: s.panorama.id, titulo: s.panorama.titulo, categoria: s.panorama.categoria };
+}
+function textoSugerencia(s, ahora) {
+  if (s.tipo === "gusto") {
+    const dias = Math.floor((ahora.getTime() - Date.parse(s.gusto.creado_en)) / DIA_MS);
+    const hace = dias >= 14 ? `hace ${Math.floor(dias / 7)} semanas` : `hace ${dias} d\xEDas`;
+    return { titulo: "\u{1F49B} \xBFTe acuerdas de esto?", cuerpo: `${hace} anotaste que quer\xEDa: ${s.gusto.texto}. \xC1brelo en Pololeo para planificarlo.` };
+  }
+  const p = s.panorama;
+  return { titulo: `\u{1F49B} \xBFQu\xE9 tal esta idea? ${EMOJI_CATEGORIA[p.categoria]}`, cuerpo: `${p.titulo} (${NOMBRE_CATEGORIA[p.categoria]}). \xC1brela en Pololeo para planificarla.` };
+}
 function tocaSugerencia(a, planes, ahora) {
   if (!a.sugerencias) return false;
   const { hora, diaSemana } = horaLocal(ahora);
@@ -911,15 +937,17 @@ async function pololeo(ahora, enviar) {
   }
   const a = ajustes[0];
   if (!a?.perfil_id) return;
-  const [panoramas, planes, fechas] = await Promise.all([
+  const [panoramas, planes, fechas, gustos] = await Promise.all([
     leer("pololeo_panoramas"),
     leer("pololeo_planes"),
-    leer("pololeo_fechas")
+    leer("pololeo_fechas"),
+    leer("pololeo_gustos").catch(() => [])
+    // migración 012 pendiente
   ]);
   for (const x of avisosDeFechas(fechas, ahora, a.hora_fechas)) {
     if (!await marcar(x.clave)) continue;
-    const { titulo, cuerpo } = textoAvisoFecha(x);
-    await enviar(a.perfil_id, titulo, cuerpo, `pololeo-fecha-${x.fecha.id}`, "pololeo");
+    const { titulo: titulo2, cuerpo: cuerpo2 } = textoAvisoFecha(x);
+    await enviar(a.perfil_id, titulo2, cuerpo2, `pololeo-fecha-${x.fecha.id}`, "pololeo");
   }
   if (!tocaSugerencia(a, planes, ahora)) return;
   const dia = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Santiago" }).format(ahora);
@@ -932,19 +960,15 @@ async function pololeo(ahora, enviar) {
     );
     if (!r2.ok) console.error("pololeo_planes", r2.status, await r2.text());
   }
-  const elegido = elegirPanorama(panoramas, planes.map((p) => p.estado === "sugerido" ? { ...p, estado: "descartado" } : p), ahora);
-  if (!elegido) return;
+  const elegida = elegirSugerencia(panoramas, gustos, planes.map((p) => p.estado === "sugerido" ? { ...p, estado: "descartado" } : p), ahora);
+  if (!elegida) return;
+  const fila = planDeSugerencia(elegida);
   const r = await fetch(`${URL_BASE}/rest/v1/pololeo_planes`, {
     method: "POST",
     headers: { ...H, Prefer: "return=minimal" },
-    body: JSON.stringify({ panorama_id: elegido.id, titulo: elegido.titulo, categoria: elegido.categoria, estado: "sugerido", automatica: true })
+    body: JSON.stringify({ ...fila, gusto_id: fila.gusto_id ?? void 0, estado: "sugerido", automatica: true })
   });
   if (!r.ok) throw new Error(`pololeo_planes: ${r.status} ${await r.text()}`);
-  await enviar(
-    a.perfil_id,
-    `\u{1F49B} \xBFQu\xE9 tal esta idea? ${EMOJI_CATEGORIA[elegido.categoria]}`,
-    `${elegido.titulo} (${NOMBRE_CATEGORIA[elegido.categoria]}). \xC1brela en Pololeo para planificarla.`,
-    "pololeo-sugerencia",
-    "pololeo"
-  );
+  const { titulo, cuerpo } = textoSugerencia(elegida, ahora);
+  await enviar(a.perfil_id, titulo, cuerpo, "pololeo-sugerencia", "pololeo");
 }

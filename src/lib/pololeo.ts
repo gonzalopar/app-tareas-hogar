@@ -21,11 +21,16 @@ export interface Panorama {
   notas: string | null; archivado: boolean; creado_en: string
 }
 export interface Plan {
-  id: number; panorama_id: number | null; titulo: string; categoria: Categoria; estado: EstadoPlan
+  id: number; panorama_id: number | null; gusto_id: number | null; titulo: string; categoria: Categoria; estado: EstadoPlan
   automatica: boolean; inicio: string | null; duracion_min: number | null; lugar: string | null; notas: string | null
   evento_id: string | null; gasto: number | null; nota: number | null; comentario: string | null; repetir: boolean | null
   creado_en: string; realizado_en: string | null
 }
+export type TipoGusto = 'quiere' | 'le_gusta' | 'no_le_gusta' | 'dato'
+export const TIPOS_GUSTO: TipoGusto[] = ['quiere', 'le_gusta', 'no_le_gusta', 'dato']
+export const NOMBRE_TIPO_GUSTO: Record<TipoGusto, string> = { quiere: 'Quiere', le_gusta: 'Le gusta', no_le_gusta: 'No le gusta', dato: 'Datos' }
+export const EMOJI_TIPO_GUSTO: Record<TipoGusto, string> = { quiere: '✨', le_gusta: '💛', no_le_gusta: '🚫', dato: '📝' }
+export interface Gusto { id: number; texto: string; tipo: TipoGusto; categoria: Categoria; listo_en: string | null; creado_en: string }
 export interface FechaClave { id: number; nombre: string; fecha: string; anual: boolean; avisos: number[]; creada_en: string }
 export interface AjustesPololeo {
   id: number; perfil_id: number | null; sugerencias: boolean; cada_semanas: number; dia_semana: number; hora: number
@@ -141,6 +146,52 @@ export function elegirPanorama(panoramas: Panorama[], planes: Plan[], ahora: Dat
     if (x < 0) return candidatos[i]
   }
   return candidatos[candidatos.length - 1]
+}
+
+/** Días mínimos desde que se anotó algo que ella quiere antes de sugerirlo (para que no sea obvio). */
+export const DIAS_ANTES_DE_SUGERIR_GUSTO = 7
+
+/**
+ * Algo que ella quiere y que conviene sugerir: pendiente, anotado hace al menos una semana, sin un plan
+ * en curso y no rechazado hace menos de 3 semanas. El más antiguo primero.
+ */
+export function elegirGusto(gustos: Gusto[], planes: Plan[], ahora: Date): Gusto | null {
+  const enCurso = new Set(planes.filter(p => EN_CURSO.includes(p.estado)).map(p => p.gusto_id))
+  const rechazados = new Set(planes.filter(p => p.estado === 'descartado' && ahora.getTime() - Date.parse(p.creado_en) < 21 * DIA_MS).map(p => p.gusto_id))
+  return gustos
+    .filter(g => g.tipo === 'quiere' && !g.listo_en && !enCurso.has(g.id) && !rechazados.has(g.id)
+      && ahora.getTime() - Date.parse(g.creado_en) >= DIAS_ANTES_DE_SUGERIR_GUSTO * DIA_MS)
+    .sort((a, b) => a.creado_en.localeCompare(b.creado_en))[0] ?? null
+}
+
+export type Sugerencia = { tipo: 'panorama'; panorama: Panorama } | { tipo: 'gusto'; gusto: Gusto }
+/**
+ * Qué sugerir: alterna entre algo que ella quiere (si hay) y un panorama del banco.
+ * Si la sugerencia anterior fue de "lo que le gusta", esta vez va un panorama.
+ */
+export function elegirSugerencia(panoramas: Panorama[], gustos: Gusto[], planes: Plan[], ahora: Date, azar: () => number = Math.random): Sugerencia | null {
+  const sugeridos = planes.filter(p => p.estado === 'sugerido' || p.estado === 'descartado' || p.automatica)
+    .sort((a, b) => b.creado_en.localeCompare(a.creado_en))
+  const gusto = elegirGusto(gustos, planes, ahora)
+  const panorama = elegirPanorama(panoramas, planes, ahora, azar)
+  if (gusto && (sugeridos[0]?.gusto_id == null || !panorama)) return { tipo: 'gusto', gusto }
+  if (panorama) return { tipo: 'panorama', panorama }
+  return null
+}
+/** Fila del plan sugerido. */
+export function planDeSugerencia(s: Sugerencia) {
+  return s.tipo === 'gusto'
+    ? { gusto_id: s.gusto.id, panorama_id: null, titulo: s.gusto.texto, categoria: s.gusto.categoria }
+    : { gusto_id: null, panorama_id: s.panorama.id, titulo: s.panorama.titulo, categoria: s.panorama.categoria }
+}
+export function textoSugerencia(s: Sugerencia, ahora: Date) {
+  if (s.tipo === 'gusto') {
+    const dias = Math.floor((ahora.getTime() - Date.parse(s.gusto.creado_en)) / DIA_MS)
+    const hace = dias >= 14 ? `hace ${Math.floor(dias / 7)} semanas` : `hace ${dias} días`
+    return { titulo: '💛 ¿Te acuerdas de esto?', cuerpo: `${hace} anotaste que quería: ${s.gusto.texto}. Ábrelo en Pololeo para planificarlo.` }
+  }
+  const p = s.panorama
+  return { titulo: `💛 ¿Qué tal esta idea? ${EMOJI_CATEGORIA[p.categoria]}`, cuerpo: `${p.titulo} (${NOMBRE_CATEGORIA[p.categoria]}). Ábrela en Pololeo para planificarla.` }
 }
 
 /** ¿Toca la sugerencia automática? El día y la hora configurados, si la última automática fue hace al menos `cada_semanas`. */
