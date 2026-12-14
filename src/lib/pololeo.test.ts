@@ -65,7 +65,7 @@ test('resumen del registro', () => {
     plan(2, 2, 'realizado', '2026-11-01T00:00:00Z', { realizado_en: '2026-11-20T23:00:00Z', gasto: 20000, nota: 4 }),
     plan(3, 2, 'cancelado', '2026-12-01T00:00:00Z'),
   ]
-  assert.deepEqual(resumen(planes, ahora), { diasDesdeUltimo: 4, esteMes: 1, gastoMes: 50000, notaPromedio: 4.5, total: 2 })
+  assert.deepEqual(resumen(planes, ahora), { diasDesdeUltimo: 4, esteMes: 1, notaPromedio: 4.5, total: 2 })
   assert.equal(resumen([], ahora).diasDesdeUltimo, null)
 })
 

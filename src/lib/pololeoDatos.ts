@@ -91,13 +91,13 @@ export function usePololeo(perfilId: number) {
   const nuevoId = () => Date.now() + Math.floor(Math.random() * 1000)
 
   const guardarPanorama = useCallback((p: Partial<Panorama> & Pick<Panorama, 'titulo' | 'categoria'>) => {
-    const fila = { titulo: p.titulo.trim(), categoria: p.categoria, costo_estimado: p.costo_estimado ?? null, notas: p.notas?.trim() || null, archivado: p.archivado ?? false }
+    const fila = { titulo: p.titulo.trim(), categoria: p.categoria, notas: p.notas?.trim() || null, archivado: p.archivado ?? false }
     if (p.id) {
       const id = p.id
       return cambiar(e => ({ ...e, panoramas: e.panoramas.map(x => x.id === id ? { ...x, ...fila } : x) }),
         () => supabase.from('pololeo_panoramas').update(fila).eq('id', id))
     }
-    return cambiar(e => ({ ...e, panoramas: [...e.panoramas, { ...fila, id: nuevoId(), creado_en: new Date().toISOString() }] }),
+    return cambiar(e => ({ ...e, panoramas: [...e.panoramas, { ...fila, costo_estimado: null, id: nuevoId(), creado_en: new Date().toISOString() }] }),
       () => supabase.from('pololeo_panoramas').insert(fila))
   }, [cambiar])
 

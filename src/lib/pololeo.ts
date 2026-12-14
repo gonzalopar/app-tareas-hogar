@@ -158,7 +158,6 @@ export function tocaSugerencia(a: AjustesPololeo, planes: Plan[], ahora: Date): 
 export interface Resumen {
   diasDesdeUltimo: number | null
   esteMes: number
-  gastoMes: number
   notaPromedio: number | null
   total: number
 }
@@ -171,7 +170,6 @@ export function resumen(planes: Plan[], ahora: Date): Resumen {
   return {
     diasDesdeUltimo: hechos.length ? diasEntre(diaLocal(new Date(ultimo)), diaLocal(ahora)) : null,
     esteMes: delMes.length,
-    gastoMes: delMes.reduce((s, p) => s + (p.gasto ?? 0), 0),
     notaPromedio: notas.length ? Math.round((notas.reduce((a, b) => a + b, 0) / notas.length) * 10) / 10 : null,
     total: hechos.length,
   }
