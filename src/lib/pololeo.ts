@@ -25,6 +25,8 @@ export interface Plan {
   automatica: boolean; inicio: string | null; duracion_min: number | null; lugar: string | null; notas: string | null
   evento_id: string | null; gasto: number | null; nota: number | null; comentario: string | null; repetir: boolean | null
   creado_en: string; realizado_en: string | null
+  /** Creado desde el chat: ella recibió la invitación en su calendario. */
+  invitada?: boolean
 }
 export type TipoGusto = 'quiere' | 'le_gusta' | 'no_le_gusta' | 'dato'
 export const TIPOS_GUSTO: TipoGusto[] = ['quiere', 'le_gusta', 'no_le_gusta', 'dato']
@@ -35,6 +37,7 @@ export interface FechaClave { id: number; nombre: string; fecha: string; anual: 
 export interface AjustesPololeo {
   id: number; perfil_id: number | null; sugerencias: boolean; cada_semanas: number; dia_semana: number; hora: number
   hora_fechas: number; calendario_url: string | null; calendario_clave: string | null
+  invitado_correo?: string | null
 }
 export const AJUSTES_INICIALES: AjustesPololeo = {
   id: 1, perfil_id: null, sugerencias: true, cada_semanas: 1, dia_semana: 3, hora: 12, hora_fechas: 10, calendario_url: null, calendario_clave: null,
