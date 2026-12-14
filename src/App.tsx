@@ -14,6 +14,7 @@ import { Icono } from './Icono.tsx'
 import { Avatar } from './Avatar.tsx'
 import { Peliculas } from './Peliculas.tsx'
 import { usePeliculas } from './lib/peliculas.ts'
+import { avisoMensaje, habilitarAudioAlTocar } from './lib/sonido.ts'
 import './App.css'
 
 const fmtHora = new Intl.DateTimeFormat('es-CL', { timeZone: ZONA, hour: '2-digit', minute: '2-digit' })
@@ -178,6 +179,22 @@ function Hogar() {
     if (noLeidos > 0) void n.setAppBadge?.(noLeidos).catch(() => {})
     else void n.clearAppBadge?.().catch(() => {})
   }, [noLeidos])
+  useEffect(habilitarAudioAlTocar, [])
+  // Mensaje nuevo con la app en pantalla: suena fuerte y vibra. Con la app cerrada o en segundo plano
+  // avisa la notificación del sistema (public/sw.js), cuyo sonido lo decide el teléfono.
+  const ultimoVisto = useRef<number | null>(null)
+  useEffect(() => {
+    if (!chat.mensajes.length) return
+    const max = Math.max(...chat.mensajes.map(m => m.id))
+    const antes = ultimoVisto.current
+    ultimoVisto.current = Math.max(max, antes ?? 0)
+    if (antes === null) return // carga inicial: no suenan los mensajes que ya estaban
+    const nuevo = chat.mensajes.some(m => m.id > antes && m.para_id === perfilId && !m.leido_en)
+    if (nuevo && document.visibilityState === 'visible') {
+      avisoMensaje()
+      navigator.vibrate?.([200, 100, 200])
+    }
+  }, [chat.mensajes, perfilId])
 
   const elegir = (id: number | null) => {
     setPerfilId(id)
