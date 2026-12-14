@@ -6,7 +6,8 @@ import type { usePololeo } from './lib/pololeoDatos.ts'
 import { nuevaClave, probar, scriptConClave } from './lib/calendario.ts'
 import {
   CATEGORIAS, DURACION_POR_DEFECTO, EMOJI_CATEGORIA, NOMBRE_CATEGORIA, diaLocal, enlaceGoogleCalendar, instanteDe, partesDe,
-  proximaOcurrencia, resumen, type AjustesPololeo, type Categoria, type FechaClave, type Panorama, type Plan,
+  EMOJI_TIPO_GUSTO, NOMBRE_TIPO_GUSTO, TIPOS_GUSTO, proximaOcurrencia, resumen,
+  type AjustesPololeo, type Categoria, type FechaClave, type Gusto, type Panorama, type Plan, type TipoGusto,
 } from './lib/pololeo.ts'
 
 type Datos = ReturnType<typeof usePololeo>
@@ -26,6 +27,7 @@ type Hoja =
   | { tipo: 'panorama'; p: Panorama | null }
   | { tipo: 'fecha'; f: FechaClave | null }
   | { tipo: 'ajustes' }
+  | { tipo: 'gusto'; g: Gusto }
   | null
 
 export function Pololeo({ polo, ahora }: { polo: Datos; ahora: Date }) {
@@ -56,12 +58,13 @@ export function Pololeo({ polo, ahora }: { polo: Datos; ahora: Date }) {
   if (polo.cargando) return <div className="centro-chico"><div className="spinner" aria-label="Cargando" /></div>
   if (!polo.disponible) return <div className="vacio"><Icono n="corazon" /><p>Pololeo estará disponible cuando se actualice la base de datos.</p></div>
 
-  /** Planifica un panorama del banco (crea el plan y abre su hoja). */
-  const planificar = (p: Panorama) => setHoja({ tipo: 'plan', plan: {
-    id: 0, panorama_id: p.id, titulo: p.titulo, categoria: p.categoria, estado: 'planificado', automatica: false, inicio: null,
-    duracion_min: null, lugar: null, notas: p.notas, evento_id: null, gasto: null, nota: null, comentario: null, repetir: null,
-    creado_en: new Date().toISOString(), realizado_en: null,
+  /** Abre la hoja para planificar algo nuevo (un panorama del banco o algo que ella quiere). */
+  const planificarDesde = (o: Pick<Plan, 'panorama_id' | 'gusto_id' | 'titulo' | 'categoria' | 'notas'>) => setHoja({ tipo: 'plan', plan: {
+    ...o, id: 0, estado: 'planificado', automatica: false, inicio: null, duracion_min: null, lugar: null, evento_id: null,
+    gasto: null, nota: null, comentario: null, repetir: null, creado_en: new Date().toISOString(), realizado_en: null,
   } })
+  const planificar = (p: Panorama) => planificarDesde({ panorama_id: p.id, gusto_id: null, titulo: p.titulo, categoria: p.categoria, notas: p.notas })
+  const planificarGusto = (g: Gusto) => planificarDesde({ panorama_id: null, gusto_id: g.id, titulo: g.texto, categoria: g.categoria, notas: null })
 
   return (
     <>
@@ -82,9 +85,11 @@ export function Pololeo({ polo, ahora }: { polo: Datos; ahora: Date }) {
       {sugerencia
         ? (
           <section className="sugerencia">
-            <span className="sugerencia-etiqueta"><Icono n="corazon" /> Te sugiero</span>
+            <span className="sugerencia-etiqueta"><Icono n="corazon" /> {sugerencia.gusto_id ? 'Ella lo mencionó' : 'Te sugiero'}</span>
             <strong className="sugerencia-titulo">{EMOJI_CATEGORIA[sugerencia.categoria]} {sugerencia.titulo}</strong>
-            <span className="tarea-meta">{metaPanorama(polo.panoramas.find(p => p.id === sugerencia.panorama_id), sugerencia.categoria)}</span>
+            <span className="tarea-meta">{sugerencia.gusto_id
+              ? `${NOMBRE_CATEGORIA[sugerencia.categoria]} · lo anotaste ${haceCuanto(polo.gustos.find(g => g.id === sugerencia.gusto_id)?.creado_en, ahora)}`
+              : metaPanorama(polo.panoramas.find(p => p.id === sugerencia.panorama_id), sugerencia.categoria)}</span>
             <div className="sugerencia-acciones">
               <button className="boton texto chico" disabled={ocupado} onClick={() => void hacer(() => polo.actualizarPlan(sugerencia.id, { estado: 'descartado' }))}>Ahora no</button>
               <button className="boton tonal chico" disabled={ocupado} onClick={() => void hacer(polo.sugerir)}><Icono n="azar" /> Otra</button>
@@ -138,6 +143,8 @@ export function Pololeo({ polo, ahora }: { polo: Datos; ahora: Date }) {
             </button>
           ))}</div>}
       </section>
+
+      <SeccionGustos polo={polo} ahora={ahora} editar={g => setHoja({ tipo: 'gusto', g })} planificar={planificarGusto} />
 
       <section className="semana">
         <button className="semana-cabeza" onClick={() => setHistorial(!historial)}>
@@ -203,6 +210,7 @@ export function Pololeo({ polo, ahora }: { polo: Datos; ahora: Date }) {
       {hoja?.tipo === 'registro' && <HojaRegistro plan={hoja.plan} polo={polo} cerrar={() => setHoja(null)} />}
       {hoja?.tipo === 'panorama' && <HojaPanorama p={hoja.p} polo={polo} cerrar={() => setHoja(null)} planificar={p => planificar(p)} />}
       {hoja?.tipo === 'fecha' && <HojaFecha f={hoja.f} polo={polo} cerrar={() => setHoja(null)} />}
+      {hoja?.tipo === 'gusto' && <HojaGusto g={hoja.g} polo={polo} cerrar={() => setHoja(null)} planificar={g => planificarGusto(g)} />}
       {hoja?.tipo === 'ajustes' && <HojaAjustes ajustes={polo.ajustes} polo={polo} cerrar={() => setHoja(null)} />}
     </>
   )
@@ -251,7 +259,7 @@ function HojaPlan({ plan, polo, calendario, cerrar }: { plan: Plan; polo: Datos;
     let e: string | null
     let p: Plan = { ...plan, ...cambios }
     if (nuevo) {
-      const r = await polo.insertarPlan({ panorama_id: plan.panorama_id, titulo: p.titulo, categoria: p.categoria, estado: 'planificado',
+      const r = await polo.insertarPlan({ panorama_id: plan.panorama_id, gusto_id: plan.gusto_id, titulo: p.titulo, categoria: p.categoria, estado: 'planificado',
         inicio: p.inicio, duracion_min: p.duracion_min, lugar: p.lugar, notas: p.notas })
       e = r.error
       if (r.plan) p = r.plan
@@ -316,13 +324,10 @@ function HojaRegistro({ plan, polo, cerrar }: { plan: Plan | null; polo: Datos; 
     e.preventDefault()
     if (!titulo.trim()) return setError('Falta el título.')
     const hora = plan?.inicio ? partesDe(plan.inicio).hora : '20:00'
-    const datos: Partial<Plan> = {
-      titulo: titulo.trim(), categoria, estado: 'realizado', realizado_en: instanteDe(dia, hora).toISOString(),
+    const err = await polo.realizar(plan, {
+      titulo: titulo.trim(), categoria, realizado_en: instanteDe(dia, hora).toISOString(),
       nota, comentario: comentario.trim() || null, repetir,
-    }
-    const err = plan
-      ? await polo.actualizarPlan(plan.id, datos)
-      : (await polo.insertarPlan({ ...datos, titulo: datos.titulo!, categoria, estado: 'realizado' })).error
+    })
     if (err) return setError(err)
     cerrar()
   }
@@ -524,6 +529,139 @@ function HojaAjustes({ ajustes, polo, cerrar }: { ajustes: AjustesPololeo; polo:
         {estado && <p className="secundario">{estado}</p>}
         {error && <p className="error">{error}</p>}
       </div>
+    </HojaInferior>
+  )
+}
+
+/* ---------- Lo que le gusta ---------- */
+
+const DIA_MS = 86400000
+function haceCuanto(iso: string | undefined, ahora: Date) {
+  if (!iso) return ''
+  const d = Math.floor((ahora.getTime() - Date.parse(iso)) / DIA_MS)
+  if (d <= 0) return 'hoy'
+  if (d === 1) return 'ayer'
+  if (d < 14) return `hace ${d} días`
+  if (d < 60) return `hace ${Math.floor(d / 7)} semanas`
+  return `hace ${Math.floor(d / 30)} meses`
+}
+const AYUDA_TIPO: Record<TipoGusto, string> = {
+  quiere: 'Algo que mencionó que quiere hacer, probar o tener',
+  le_gusta: 'Flores, comida, música, colores…',
+  no_le_gusta: 'Lo que conviene evitar',
+  dato: 'Tallas, alergias, datos útiles',
+}
+
+function SeccionGustos({ polo, ahora, editar, planificar }: { polo: Datos; ahora: Date; editar: (g: Gusto) => void; planificar: (g: Gusto) => void }) {
+  const [texto, setTexto] = useState('')
+  const [tipo, setTipo] = useState<TipoGusto>('quiere')
+  const [verListos, setVerListos] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const agregar = async (e: FormEvent) => {
+    e.preventDefault()
+    if (!texto.trim()) return
+    const err = await polo.guardarGusto({ texto, tipo, categoria: 'regalo' })
+    setError(err)
+    if (!err) setTexto('')
+  }
+  const enCurso = new Set(polo.planes.filter(p => p.estado === 'planificado' || p.estado === 'confirmado').map(p => p.gusto_id))
+  const pendientes = polo.gustos.filter(g => g.tipo === 'quiere' && !g.listo_en).sort((a, b) => a.creado_en.localeCompare(b.creado_en))
+  const listos = polo.gustos.filter(g => g.tipo === 'quiere' && g.listo_en).sort((a, b) => b.listo_en!.localeCompare(a.listo_en!))
+
+  return (
+    <section className="grupo gustos">
+      <h2>Lo que le gusta</h2>
+      <form className="gusto-nuevo" onSubmit={agregar}>
+        <div className="chips envolver">
+          {TIPOS_GUSTO.map(t => (
+            <button type="button" key={t} className={`chip chico${tipo === t ? ' sel' : ''}`} onClick={() => setTipo(t)}>{EMOJI_TIPO_GUSTO[t]} {NOMBRE_TIPO_GUSTO[t]}</button>
+          ))}
+        </div>
+        <div className="agregar-peli">
+          <input value={texto} onChange={e => setTexto(e.target.value)} placeholder={AYUDA_TIPO[tipo]} aria-label="Anotar algo sobre ella" maxLength={300} enterKeyHint="done" />
+          <button type="submit" className="enviar" aria-label="Anotar" disabled={!texto.trim()}><Icono n="mas" /></button>
+        </div>
+        {error && <p className="error">{error}</p>}
+      </form>
+
+      {polo.gustos.length === 0 && <p className="nota">Anota aquí lo que ella menciona: un lugar que quiere conocer, algo que vio, sus flores favoritas. Lo que quiere te lo sugiero más adelante.</p>}
+
+      {pendientes.length > 0 && (
+        <div className="gustos-grupo">
+          <h3>{EMOJI_TIPO_GUSTO.quiere} Quiere</h3>
+          {pendientes.map(g => (
+            <div key={g.id} className="banco-fila">
+              <button className="check-gusto" aria-label={`Marcar listo: ${g.texto}`} onClick={() => void polo.marcarGusto(g.id, true)}><Icono n="check" /></button>
+              <button className="tarea-texto" onClick={() => editar(g)}>
+                <span>{g.texto}</span>
+                <small>{EMOJI_CATEGORIA[g.categoria]} {haceCuanto(g.creado_en, ahora)}{enCurso.has(g.id) ? ' · planificado' : ''}</small>
+              </button>
+              {!enCurso.has(g.id) && <button className="boton texto chico" onClick={() => planificar(g)}>Planificar</button>}
+            </div>
+          ))}
+        </div>
+      )}
+
+      {(['le_gusta', 'no_le_gusta', 'dato'] as const).map(t => {
+        const gs = polo.gustos.filter(g => g.tipo === t)
+        if (gs.length === 0) return null
+        return (
+          <div key={t} className="gustos-grupo">
+            <h3>{EMOJI_TIPO_GUSTO[t]} {NOMBRE_TIPO_GUSTO[t]}</h3>
+            <div className="gustos-chips">
+              {gs.map(g => <button key={g.id} className={`gusto-chip ${t}`} onClick={() => editar(g)}>{g.texto}</button>)}
+            </div>
+          </div>
+        )
+      })}
+
+      {listos.length > 0 && (
+        <div className="gustos-grupo">
+          <button className="boton texto chico" onClick={() => setVerListos(!verListos)}>{verListos ? 'Ocultar' : 'Ver'} lo ya cumplido ({listos.length})</button>
+          {verListos && listos.map(g => (
+            <div key={g.id} className="banco-fila cumplido">
+              <button className="check-gusto marcado" aria-label={`Volver a pendiente: ${g.texto}`} onClick={() => void polo.marcarGusto(g.id, false)}><Icono n="check" /></button>
+              <button className="tarea-texto" onClick={() => editar(g)}><span>{g.texto}</span><small>Cumplido {haceCuanto(g.listo_en!, ahora)}</small></button>
+            </div>
+          ))}
+        </div>
+      )}
+    </section>
+  )
+}
+
+function HojaGusto({ g, polo, cerrar, planificar }: { g: Gusto; polo: Datos; cerrar: () => void; planificar: (g: Gusto) => void }) {
+  const [texto, setTexto] = useState(g.texto)
+  const [tipo, setTipo] = useState<TipoGusto>(g.tipo)
+  const [categoria, setCategoria] = useState<Categoria>(g.categoria)
+  const [error, setError] = useState<string | null>(null)
+  const guardar = async (e: FormEvent) => {
+    e.preventDefault()
+    const err = await polo.guardarGusto({ id: g.id, texto, tipo, categoria })
+    if (err) return setError(err)
+    cerrar()
+  }
+  const borrar = async () => {
+    const err = await polo.borrarGusto(g.id)
+    if (err) return setError(err)
+    cerrar()
+  }
+  return (
+    <HojaInferior titulo="Lo que le gusta" cerrar={cerrar}>
+      <form className="formulario" onSubmit={guardar}>
+        <Campo etiqueta="Nota"><textarea rows={2} value={texto} onChange={e => setTexto(e.target.value)} maxLength={300} required /></Campo>
+        <div className="campo">
+          <span>Tipo</span>
+          <div className="chips envolver">
+            {TIPOS_GUSTO.map(t => <button type="button" key={t} className={`chip${tipo === t ? ' sel' : ''}`} onClick={() => setTipo(t)}>{EMOJI_TIPO_GUSTO[t]} {NOMBRE_TIPO_GUSTO[t]}</button>)}
+          </div>
+        </div>
+        {tipo === 'quiere' && <ChipsCategoria valor={categoria} cambiar={setCategoria} />}
+        {error && <p className="error">{error}</p>}
+        <button type="submit" className="boton lleno ancho">Guardar</button>
+        {tipo === 'quiere' && !g.listo_en && <button type="button" className="boton tonal ancho" onClick={() => planificar({ ...g, texto, categoria })}>Planificar ahora</button>}
+        <button type="button" className="boton texto peligro ancho" onClick={() => void borrar()}>Eliminar</button>
+      </form>
     </HojaInferior>
   )
 }

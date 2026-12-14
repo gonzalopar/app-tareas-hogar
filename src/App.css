@@ -441,3 +441,19 @@ html[data-tema='oscuro'] .burbuja.mia { background: var(--contenedor); color: va
 .pasos { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 10px; font-size: 14px; line-height: 1.4; color: var(--texto2); }
 .pasos a { color: var(--primario); }
 .grupo h2 .boton { height: 32px; padding: 0 8px; margin: -6px 0; }
+.gustos { gap: 10px; }
+.gusto-nuevo { display: flex; flex-direction: column; gap: 8px; }
+.gusto-nuevo .agregar-peli { margin: 0; }
+.chip.chico { height: 30px; padding: 0 10px; font-size: 13px; }
+.chip.chico.sel { padding-left: 10px; }
+.gustos-grupo { display: flex; flex-direction: column; gap: 4px; background: var(--superficie); box-shadow: var(--sombra); border-radius: 16px; padding: 8px 12px; }
+.gustos-grupo h3 { font-size: 13px; font-weight: 600; color: var(--primario); padding: 4px 0; }
+.gustos-grupo .banco-fila:last-child { border-bottom: 0; }
+.check-gusto { width: 28px; height: 28px; flex-shrink: 0; border-radius: 50%; border: 2px solid var(--contorno); display: grid; place-items: center; color: transparent; }
+.check-gusto .ic { width: 18px; height: 18px; }
+.check-gusto.marcado { background: var(--primario); border-color: var(--primario); color: var(--sobre-primario); }
+.banco-fila.cumplido .tarea-texto span { text-decoration: line-through; color: var(--texto2); }
+.gustos-chips { display: flex; flex-wrap: wrap; gap: 6px; padding-bottom: 6px; }
+.gusto-chip { padding: 6px 12px; border-radius: 14px; font-size: 14px; background: var(--tonal); color: var(--sobre-tonal); text-align: left; }
+.gusto-chip.no_le_gusta { background: transparent; border: 1px solid var(--rojo); color: var(--rojo); }
+.gusto-chip.dato { background: var(--superficie2); color: var(--texto); }
