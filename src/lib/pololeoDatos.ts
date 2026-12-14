@@ -155,9 +155,12 @@ export function usePololeo(perfilId: number) {
     const e = await actualizarPlan(p.id, cambios)
     if (e) return e
     const c = conexion()
-    if (c && !DEMO && p.estado === 'confirmado' && p.evento_id) {
-      const r = await guardarEvento(c, { ...p, ...cambios })
-      if (r.error) return `Se guardó, pero no se pudo mover el evento en Google Calendar: ${r.error}`
+    // Si ya estaba confirmado, el evento se mueve; si se confirmó antes de conectar el calendario, se crea ahora.
+    const nuevo = { ...p, ...cambios }
+    if (c && !DEMO && nuevo.estado === 'confirmado' && nuevo.inicio) {
+      const r = await guardarEvento(c, nuevo)
+      if (r.error) return `Se guardó, pero no se pudo agendar en Google Calendar: ${r.error}`
+      if (r.id && r.id !== p.evento_id) return actualizarPlan(p.id, { evento_id: r.id })
     }
     return null
   }
