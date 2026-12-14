@@ -13,6 +13,7 @@ import '@fontsource/space-mono/latin-400.css'
 import '@fontsource/space-mono/latin-700.css'
 import './Invitacion.css'
 import galan from './assets/galan.webp'
+import excursionista from './assets/excursionista.webp'
 import { Icono } from './Icono.tsx'
 import { ZONA } from './lib/semana.ts'
 import { diaLocal, instanteDe, partesDe } from './lib/pololeo.ts'
@@ -91,8 +92,13 @@ function Montanas() {
   )
 }
 
-/** Formatos que llevan el personaje asomado sobre la invitación. */
-const CON_PERSONAJE: Formato[] = ['romantica', 'elegante']
+/** Personaje asomado sobre la invitación abierta, según el formato. */
+const PERSONAJE: Partial<Record<Formato, { src: string; ancho: number; alto: number }>> = {
+  romantica: { src: galan, ancho: 740, alto: 535 },
+  elegante: { src: galan, ancho: 740, alto: 535 },
+  ruta: { src: excursionista, ancho: 740, alto: 562 },
+  cordillera: { src: excursionista, ancho: 740, alto: 562 },
+}
 
 const ADORNO: Partial<Record<Formato, ReactNode>> = { elegante: <div className="iv-adorno">❦</div>, ruta: <div className="iv-adorno">▲</div> }
 
@@ -110,7 +116,7 @@ export function DisenoInvitacion({ inv, de, cerrar }: { inv: Invitacion; de: str
     </>
   )
   return (
-    <div className={`iv iv-${f.id}${CON_PERSONAJE.includes(f.id) ? ' con-personaje' : ''}`}>
+    <div className={`iv iv-${f.id}${PERSONAJE[f.id] ? ' con-personaje' : ''}`}>
       {f.id === 'gala' && <><Rayos /><Rayos abajo /></>}
       {f.id === 'ruta' && <Topografia />}
       {f.id === 'cordillera' && <Cordillera />}
@@ -210,7 +216,7 @@ export function VistaInvitacion({ inv, mio, de, otro, ahora, cerrar, responder }
   return (
     <div className="iv-velo" onClick={cerrar} role="dialog" aria-label={inv.titulo}>
       <div className="iv-marco" onClick={e => e.stopPropagation()}>
-        {CON_PERSONAJE.includes(f.id) && <img className="iv-personaje" src={galan} alt="" width={740} height={535} />}
+        {PERSONAJE[f.id] && <img className="iv-personaje" src={PERSONAJE[f.id]!.src} alt="" width={PERSONAJE[f.id]!.ancho} height={PERSONAJE[f.id]!.alto} />}
         <DisenoInvitacion inv={inv} de={de} cerrar={cerrar} />
         <div className={`iv-acciones iv-a-${f.id}`}>
           {noPuedo ? <FormNoPuedo inv={inv} ocupado={ocupado} volver={() => setNoPuedo(false)} hacer={r => void hacer(r)} /> : acciones}

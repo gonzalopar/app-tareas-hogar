@@ -146,6 +146,6 @@ html[data-tema] .burbuja.con-invitacion.suya { align-items: flex-start; }
 .iv-para { font-size: 13px; color: var(--texto2); padding-left: 4px; }
 .iv-formatos .iv-mini { padding: 0 6px; }
 
-/* Personaje asomado sobre la invitación (Romántica y Elegante): su corte inferior calza con el borde. */
+/* Personaje asomado sobre la invitación (galán en Romántica y Elegante, excursionista en Ruta y Cordillera): su corte inferior calza con el borde. */
 .iv-personaje { display: block; width: 104%; height: auto; margin: 0 -2% -14px; position: relative; z-index: 1; pointer-events: none; }
 .iv.con-personaje { border-top-left-radius: 6px; border-top-right-radius: 6px; }
