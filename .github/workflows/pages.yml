@@ -16,8 +16,8 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # Aplica en Supabase los cambios de base de datos (supabase/migrations) y, si cambió,
-  # la función de avisos. Va antes de publicar la app para que la app nueva nunca
+  # Aplica en Supabase los cambios de base de datos (supabase/migrations) y, si cambiaron,
+  # las funciones avisos y control. Va antes de publicar la app para que la app nueva nunca
   # quede apuntando a tablas o columnas que todavía no existen.
   base-de-datos:
     runs-on: ubuntu-latest
@@ -47,10 +47,19 @@ jobs:
       - name: Publicar la función de avisos si cambió
         if: github.event_name == 'push'
         run: |
-          if git diff --quiet "${{ github.event.before }}" HEAD -- supabase/functions 2>/dev/null; then
+          if git diff --quiet "${{ github.event.before }}" HEAD -- supabase/functions/avisos 2>/dev/null; then
             echo "La función avisos no cambió."
           else
             supabase functions deploy avisos --use-api --no-verify-jwt --yes
+          fi
+      # La función control sí verifica el JWT: solo la llama la sesión del hogar.
+      - name: Publicar la función de control si cambió
+        if: github.event_name == 'push'
+        run: |
+          if git diff --quiet "${{ github.event.before }}" HEAD -- supabase/functions/control 2>/dev/null; then
+            echo "La función control no cambió."
+          else
+            supabase functions deploy control --use-api --yes
           fi
   build:
     needs: base-de-datos

@@ -1,0 +1,16 @@
+{
+  "name": "agente-pc",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Agente que ejecuta en el PC y en la TV las órdenes de la pestaña Control",
+  "type": "module",
+  "engines": { "node": ">=22.12" },
+  "scripts": {
+    "start": "node --env-file=.env agente.mjs",
+    "test": "node --test acciones.test.mjs"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.120.0",
+    "lgtv2": "^2.1.1"
+  }
+}

@@ -24,6 +24,11 @@ App web instalable (PWA) para repartir las tareas de la casa entre dos perfiles,
   - *Invitar sin script* (migración 014): el otro perfil también tiene el botón 📅 en Mensajes. Abre Google Calendar con el evento listo y el correo de Gonzalo como invitado (parámetro `add`); al tocar Guardar queda en su calendario y a él le llega la invitación. El correo se guarda en `perfiles.correo`.
   - *Fechas clave* anuales o únicas, con avisos (por defecto 14 días, 3 días y el mismo día, a las 10:00).
   - *Google Calendar*: al confirmar, el evento se crea, mueve o borra solo mediante un Google Apps Script propio (`google-apps-script/pololeo.gs`). Se configura en Pololeo → *Sugerencias y Google Calendar*: *Copiar script* (lleva una clave aleatoria), pegarlo en script.google.com, implementarlo como *Aplicación web* (ejecutar como Yo, acceso Cualquier usuario) y pegar la URL `/exec`. Sin script, los confirmados muestran un enlace *Agregar a Google Calendar*.
+- **Control** (migración 015): la app tiene dos pestañas arriba, **Hogar** (todo lo anterior, con sus subpestañas abajo) y **Control**, con las subpestañas *TV*, *PC* y *Voz*. Las órdenes se guardan en la tabla `comandos` y las ejecuta el agente del PC (carpeta [`agente-pc`](agente-pc/README.md)), que controla el propio PC y la TV LG por la red local. Arriba se ve si el PC está en línea y el estado de la TV.
+  - *TV*: encender/apagar, cruceta, volumen, apps instaladas y buscar un video de YouTube para abrirlo en la TV.
+  - *PC*: abrir una página, multimedia, volumen, YouTube, bloquear, suspender y apagar (pide confirmar).
+  - *Voz*: se dicta o escribe una orden ("pon en la tele un karaoke de Mon Laferte"); la función `control` la interpreta con Claude (`claude-opus-5-5`) y, si es un video, lo busca con la API de YouTube. Apagar, suspender o bloquear el PC por voz pide confirmar.
+  - Secretos de la función `control` (Supabase → *Edge Functions → Secrets*): `ANTHROPIC_API_KEY` (console.anthropic.com; se cobra por uso, aparte de la suscripción de Claude) y `YOUTUBE_API_KEY` (Google Cloud → *YouTube Data API v3*; 100 búsquedas al día gratis). Se publica sola al cambiar `supabase/functions/control`, con verificación JWT.
 - La semana **cierra los domingos a las 22:00** hora de Chile. El historial de semanas cerradas queda en la pestaña Puntajes.
 - El Excel se carga desde la app (pestaña Lista → Cargar Excel). Primera fila: `Tarea | Periodicidad | Puntos`. Las tareas con el mismo nombre se actualizan, las nuevas se agregan y no se borra nada.
 
@@ -44,7 +49,11 @@ Secretos del repositorio (*Settings → Secrets and variables → Actions*): `SU
 
 Las migraciones `20260101000001` a `20260101000005` se aplicaron a mano en el SQL Editor; el flujo las marca como aplicadas la primera vez sin volver a ejecutarlas.
 
-## Función de avisos (Supabase Edge Functions)
+## Funciones (Supabase Edge Functions)
+
+`control` (`supabase/functions/control/index.ts`) se publica tal cual; ver *Control* arriba.
+
+### Avisos
 
 `supabase/functions/avisos/fuente.ts` se empaqueta con `npm run funcion` en `index.ts` (un solo archivo). Se despliega sola al publicar en `main` cuando cambia algo en `supabase/functions/` (nombre `avisos`, verificación JWT desactivada; se protege con el encabezado `x-cron-secret`). Secretos de la función: `VAPID_KEYS` (JSON con las claves JWK) y `CRON_SECRET`. La clave pública VAPID está en `src/lib/push.ts`. La programación se hace con `pg_cron` + `pg_net` cada 15 minutos.
 
