@@ -29,7 +29,8 @@ export const TECLAS_PC = ['play_pausa', 'siguiente', 'anterior'] as const
 /** Acciones que el agente acepta. Lo mismo valida el agente; cualquier otra cosa se rechaza. */
 export const ACCIONES: Record<Dispositivo, readonly string[]> = {
   tv: ['encender', 'apagar', 'volumen_subir', 'volumen_bajar', 'volumen', 'silenciar', 'tecla', 'abrir_app', 'youtube', 'mensaje'],
-  pc: ['abrir_url', 'youtube', 'volumen_subir', 'volumen_bajar', 'silenciar', 'multimedia', 'bloquear', 'suspender', 'apagar', 'cancelar_apagado'],
+  // interpretar: texto libre que Claude Code, en el PC, convierte en otras órdenes.
+  pc: ['abrir_url', 'youtube', 'volumen_subir', 'volumen_bajar', 'silenciar', 'multimedia', 'bloquear', 'suspender', 'apagar', 'cancelar_apagado', 'interpretar'],
 }
 
 /** El agente manda un latido cada 30 s; con 90 s sin latido se da por desconectado. */
@@ -47,6 +48,7 @@ export function describir(o: Orden): string {
     multimedia: { play_pausa: 'Play / pausa', siguiente: 'Siguiente', anterior: 'Anterior' }[String(p.tecla)] ?? 'Multimedia',
     bloquear: 'Bloquear', suspender: 'Suspender', cancelar_apagado: 'Cancelar apagado',
   }
+  if (o.accion === 'interpretar') return `Voz: “${String(p.texto ?? '').slice(0, 80)}”`
   return `${o.dispositivo === 'tv' ? 'TV' : 'PC'} · ${nombres[o.accion] ?? o.accion}`
 }
 
@@ -62,6 +64,7 @@ export function ordenValida(o: Orden): boolean {
     case 'volumen': return typeof p.nivel === 'number' && p.nivel >= 0 && p.nivel <= 100
     case 'abrir_app': return typeof p.app === 'string' && p.app.length > 0 && p.app.length <= 80
     case 'mensaje': return typeof p.texto === 'string' && p.texto.length > 0 && p.texto.length <= 200
+    case 'interpretar': return typeof p.texto === 'string' && p.texto.trim().length > 0 && p.texto.length <= 500
     default: return true
   }
 }

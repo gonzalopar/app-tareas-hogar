@@ -20,6 +20,8 @@ test('valida los parámetros', () => {
   assert.equal(ordenValida({ dispositivo: 'tv', accion: 'volumen', params: { nivel: 30 } }), true)
   assert.equal(ordenValida({ dispositivo: 'tv', accion: 'volumen', params: { nivel: 150 } }), false)
   assert.equal(ordenValida({ dispositivo: 'pc', accion: 'multimedia', params: { tecla: 'siguiente' } }), true)
+  assert.equal(ordenValida({ dispositivo: 'pc', accion: 'interpretar', params: { texto: 'pon Netflix' } }), true)
+  assert.equal(ordenValida({ dispositivo: 'pc', accion: 'interpretar', params: { texto: '  ' } }), false)
 })
 
 test('describe las órdenes para el historial', () => {
@@ -27,6 +29,7 @@ test('describe las órdenes para el historial', () => {
   assert.equal(describir({ dispositivo: 'pc', accion: 'abrir_url', params: { url: 'https://youtube.com' } }), 'PC · Abrir youtube.com')
   assert.equal(describir({ dispositivo: 'tv', accion: 'youtube', params: { video_id: 'x', titulo: 'Tú sí sabes quererme' } }), 'TV · YouTube: Tú sí sabes quererme')
   assert.equal(describir({ dispositivo: 'tv', accion: 'apagar', descripcion: 'Apagar la tele' }), 'Apagar la tele')
+  assert.equal(describir({ dispositivo: 'pc', accion: 'interpretar', params: { texto: 'baja el volumen' } }), 'Voz: “baja el volumen”')
 })
 
 test('el agente está en línea si latió hace menos de 90 s', () => {

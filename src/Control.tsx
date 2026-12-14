@@ -27,7 +27,7 @@ export function Control({ vista, perfil }: { vista: VistaControl; perfil: Perfil
       {(aviso || ctl.error) && <p className="error">{aviso ?? ctl.error}</p>}
       {vista === 'tv' && <ControlTv ctl={ctl} mandar={mandar} />}
       {vista === 'pc' && <ControlPc ctl={ctl} mandar={mandar} />}
-      {vista === 'voz' && <ControlVoz ctl={ctl} mandar={mandar} />}
+      {vista === 'voz' && <ControlVoz ctl={ctl} mandar={mandar} perfilId={perfil.id} />}
       <Historial comandos={ctl.comandos} />
     </>
   )
@@ -207,7 +207,7 @@ type Reconocedor = {
 const Reconocimiento = (window as unknown as { SpeechRecognition?: new () => Reconocedor; webkitSpeechRecognition?: new () => Reconocedor }).SpeechRecognition
   ?? (window as unknown as { webkitSpeechRecognition?: new () => Reconocedor }).webkitSpeechRecognition
 
-function ControlVoz({ ctl, mandar }: { ctl: Ctl; mandar: (o: Orden | Orden[]) => void }) {
+function ControlVoz({ ctl, mandar, perfilId }: { ctl: Ctl; mandar: (o: Orden | Orden[]) => void; perfilId: number }) {
   const [texto, setTexto] = useState('')
   const [escuchando, setEscuchando] = useState(false)
   const [pensando, setPensando] = useState(false)
@@ -219,13 +219,11 @@ function ControlVoz({ ctl, mandar }: { ctl: Ctl; mandar: (o: Orden | Orden[]) =>
     t = t.trim()
     if (!t) return
     setPensando(true); setRes(null); setPorConfirmar([])
-    const r = await ctl.interpretar(t)
+    const r = await ctl.interpretar(t, perfilId)
     setPensando(false); setRes(r)
     if (typeof r === 'string') return
-    const delicadas = r.ordenes.filter(o => o.dispositivo === 'pc' && DELICADAS.includes(o.accion))
-    const resto = r.ordenes.filter(o => !delicadas.includes(o))
-    if (resto.length) mandar(resto)
-    setPorConfirmar(delicadas)
+    // El agente ya envió las órdenes normales; las delicadas del PC esperan confirmación aquí.
+    setPorConfirmar((r.por_confirmar ?? []).filter(o => o.dispositivo === 'pc' && DELICADAS.includes(o.accion)))
   }
 
   const escuchar = () => {
@@ -257,7 +255,7 @@ function ControlVoz({ ctl, mandar }: { ctl: Ctl; mandar: (o: Orden | Orden[]) =>
             </button>
           )
           : <p className="nota">Este navegador no reconoce voz; escribe la orden.</p>}
-        <p className="nota centrada">{escuchando ? 'Escuchando…' : pensando ? 'Pensando…' : 'Ej.: “pon en la tele un karaoke de Mon Laferte”, “baja el volumen”, “abre Netflix”.'}</p>
+        <p className="nota centrada">{escuchando ? 'Escuchando…' : pensando ? 'Claude está pensando en tu PC…' : 'Ej.: “pon en la tele un karaoke de Mon Laferte”, “baja el volumen”, “abre Netflix”.'}</p>
         <form className="fila-buscar" onSubmit={e => { e.preventDefault(); void procesar(texto) }}>
           <input placeholder="Escribe o dicta una orden" value={texto} onChange={e => setTexto(e.target.value)} />
           <button className="icono-boton" aria-label="Enviar" disabled={!texto.trim() || pensando}><Icono n="enviar" /></button>

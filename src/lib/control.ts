@@ -6,7 +6,8 @@ import { describir, ordenValida, type Agente, type Comando, type Orden } from '.
 export * from './ordenes.ts'
 
 
-export interface Interpretacion { ordenes: Orden[]; respuesta: string }
+/** Lo que devuelve el agente tras interpretar una orden de voz: ya envió `ordenes`; `por_confirmar` espera un toque. */
+export interface Interpretacion { respuesta: string; ordenes: Orden[]; por_confirmar?: Orden[] }
 export interface Video { video_id: string; titulo: string; canal: string }
 
 function demoAgente(): Agente {
@@ -67,14 +68,29 @@ export function useControl() {
     return null
   }, [])
 
-  /** Texto libre ("pon karaoke de Mon Laferte en la tele") → órdenes, vía la función `control` (Claude). */
-  const interpretar = useCallback(async (texto: string): Promise<Interpretacion | string> => {
+  /**
+   * Texto libre ("pon karaoke de Mon Laferte en la tele") → órdenes. Lo interpreta Claude Code en el PC
+   * (con la suscripción iniciada ahí): la app deja una orden `interpretar` y espera el resultado.
+   */
+  const interpretar = useCallback(async (texto: string, perfilId: number): Promise<Interpretacion | string> => {
     if (DEMO) return { respuesta: 'Demo: abriría YouTube en la TV.', ordenes: [{ dispositivo: 'tv', accion: 'youtube', params: { video_id: 'dQw4w9WgXcQ', titulo: texto } }] }
-    const apps = agente?.info.tv?.apps?.map(a => a.titulo) ?? []
-    const { data, error } = await supabase.functions.invoke('control', { body: { texto, apps } })
-    if (error) return await mensajeDeError(error)
-    return data as Interpretacion
-  }, [agente])
+    const orden: Orden = { dispositivo: 'pc', accion: 'interpretar', params: { texto } }
+    if (!ordenValida(orden)) return 'La orden está vacía o es muy larga.'
+    const ins = await supabase.from('comandos').insert({ ...orden, descripcion: describir(orden), perfil_id: perfilId }).select('id').single()
+    if (ins.error) return ins.error.message
+    const limite = Date.now() + 120_000
+    while (Date.now() < limite) {
+      await new Promise(r => setTimeout(r, 1000))
+      const r = await supabase.from('comandos').select('estado, resultado').eq('id', ins.data.id).single()
+      if (r.error) return r.error.message
+      if (r.data.estado === 'hecho') {
+        try { return JSON.parse(r.data.resultado ?? '') as Interpretacion } catch { return { respuesta: r.data.resultado ?? '', ordenes: [] } }
+      }
+      if (r.data.estado === 'error') return r.data.resultado ?? 'El PC no pudo interpretar la orden.'
+      if (r.data.estado === 'vencido') break
+    }
+    return 'El PC no respondió a tiempo. ¿Está encendido y con el agente funcionando?'
+  }, [])
 
   const buscarYoutube = useCallback(async (consulta: string): Promise<Video[] | string> => {
     if (DEMO) return [{ video_id: 'dQw4w9WgXcQ', titulo: `${consulta} (demo)`, canal: 'Demo' }]
