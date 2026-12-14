@@ -14,14 +14,11 @@ type Datos = ReturnType<typeof usePololeo>
 const fmtCuando = new Intl.DateTimeFormat('es-CL', { timeZone: ZONA, weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
 const fmtDia = new Intl.DateTimeFormat('es-CL', { timeZone: ZONA, weekday: 'short', day: 'numeric', month: 'short' })
 const fmtDiaUTC = new Intl.DateTimeFormat('es-CL', { timeZone: 'UTC', day: 'numeric', month: 'short' })
-const fmtPesos = new Intl.NumberFormat('es-CL', { style: 'currency', currency: 'CLP', maximumFractionDigits: 0 })
-const pesos = (n: number | null) => n === null ? '' : n === 0 ? 'Gratis' : fmtPesos.format(n)
 const DIAS_SEMANA = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado']
 const DURACIONES: [number, string][] = [[60, '1 h'], [120, '2 h'], [180, '3 h'], [300, '5 h'], [1440, '1 día'], [2880, '2 días'], [4320, '3 días']]
 const AVISOS_POSIBLES = [30, 14, 7, 3, 1, 0]
 const etiquetaAviso = (d: number) => d === 0 ? 'El día' : d === 1 ? '1 día antes' : `${d} días antes`
 const enDias = (d: number) => d === 0 ? 'Hoy' : d === 1 ? 'Mañana' : `En ${d} días`
-const numero = (v: string) => v.trim() === '' ? null : Math.max(0, Math.round(Number(v.replace(/\D/g, ''))))
 
 type Hoja =
   | { tipo: 'plan'; plan: Plan }
@@ -77,7 +74,6 @@ export function Pololeo({ polo, ahora }: { polo: Datos; ahora: Date }) {
           </div>
           <div className="pololeo-cifras">
             <span><strong>{res.esteMes}</strong> este mes</span>
-            <span><strong>{fmtPesos.format(res.gastoMes)}</strong> gastado</span>
             {res.notaPromedio !== null && <span><strong>{res.notaPromedio}</strong> ★ promedio</span>}
           </div>
         </div>
@@ -155,7 +151,7 @@ export function Pololeo({ polo, ahora }: { polo: Datos; ahora: Date }) {
                 <span className="plan-emoji" aria-hidden="true">{EMOJI_CATEGORIA[p.categoria]}</span>
                 <span className="registro-texto">
                   <span>{p.titulo}</span>
-                  <small>{p.realizado_en ? fmtDia.format(new Date(p.realizado_en)) : ''}{p.gasto !== null ? ` · ${pesos(p.gasto)}` : ''}{p.repetir === false ? ' · no repetir' : ''}</small>
+                  <small>{p.realizado_en ? fmtDia.format(new Date(p.realizado_en)) : ''}{p.repetir === false ? ' · no repetir' : ''}</small>
                   {p.comentario && <small className="registro-comentario">{p.comentario}</small>}
                 </span>
                 {p.nota !== null && <span className="registro-nota">{p.nota}<Icono n="estrella" /></span>}
@@ -183,7 +179,7 @@ export function Pololeo({ polo, ahora }: { polo: Datos; ahora: Date }) {
                     <div key={p.id} className="banco-fila">
                       <button className="tarea-texto" onClick={() => setHoja({ tipo: 'panorama', p })}>
                         <span>{p.titulo}</span>
-                        {(p.costo_estimado !== null || p.notas) && <small>{[pesos(p.costo_estimado), p.notas].filter(Boolean).join(' · ')}</small>}
+                        {p.notas && <small>{p.notas}</small>}
                       </button>
                       <button className="boton texto chico" onClick={() => planificar(p)}>Planificar</button>
                     </div>
@@ -213,7 +209,7 @@ export function Pololeo({ polo, ahora }: { polo: Datos; ahora: Date }) {
 }
 
 function metaPanorama(p: Panorama | undefined, c: Categoria) {
-  return [NOMBRE_CATEGORIA[c], p ? pesos(p.costo_estimado) : '', p?.notas ?? ''].filter(Boolean).join(' · ')
+  return [NOMBRE_CATEGORIA[c], p?.notas ?? ''].filter(Boolean).join(' · ')
 }
 
 function ChipsCategoria({ valor, cambiar }: { valor: Categoria; cambiar: (c: Categoria) => void }) {
@@ -311,7 +307,6 @@ function HojaRegistro({ plan, polo, cerrar }: { plan: Plan | null; polo: Datos; 
   const [titulo, setTitulo] = useState(plan?.titulo ?? '')
   const [categoria, setCategoria] = useState<Categoria>(plan?.categoria ?? 'comida')
   const [dia, setDia] = useState(() => diaLocal(new Date(plan?.realizado_en ?? (plan?.inicio && Date.parse(plan.inicio) < Date.now() ? plan.inicio : Date.now()))))
-  const [gasto, setGasto] = useState(plan?.gasto != null ? String(plan.gasto) : '')
   const [nota, setNota] = useState<number | null>(plan?.nota ?? null)
   const [comentario, setComentario] = useState(plan?.comentario ?? '')
   const [repetir, setRepetir] = useState<boolean | null>(plan?.repetir ?? null)
@@ -323,7 +318,7 @@ function HojaRegistro({ plan, polo, cerrar }: { plan: Plan | null; polo: Datos; 
     const hora = plan?.inicio ? partesDe(plan.inicio).hora : '20:00'
     const datos: Partial<Plan> = {
       titulo: titulo.trim(), categoria, estado: 'realizado', realizado_en: instanteDe(dia, hora).toISOString(),
-      gasto: numero(gasto), nota, comentario: comentario.trim() || null, repetir,
+      nota, comentario: comentario.trim() || null, repetir,
     }
     const err = plan
       ? await polo.actualizarPlan(plan.id, datos)
@@ -341,10 +336,7 @@ function HojaRegistro({ plan, polo, cerrar }: { plan: Plan | null; polo: Datos; 
             <ChipsCategoria valor={categoria} cambiar={setCategoria} />
           </>
         )}
-        <div className="fila-campos">
-          <Campo etiqueta="Día"><input type="date" value={dia} onChange={e => setDia(e.target.value)} required /></Campo>
-          <Campo etiqueta="Gasto ($)"><input inputMode="numeric" value={gasto} onChange={e => setGasto(e.target.value.replace(/\D/g, ''))} placeholder="0" /></Campo>
-        </div>
+        <Campo etiqueta="Día"><input type="date" value={dia} onChange={e => setDia(e.target.value)} required /></Campo>
         <div className="campo">
           <span>¿Qué tal estuvo?</span>
           <div className="estrellas">
@@ -373,12 +365,11 @@ function HojaRegistro({ plan, polo, cerrar }: { plan: Plan | null; polo: Datos; 
 function HojaPanorama({ p, polo, cerrar, planificar }: { p: Panorama | null; polo: Datos; cerrar: () => void; planificar: (p: Panorama) => void }) {
   const [titulo, setTitulo] = useState(p?.titulo ?? '')
   const [categoria, setCategoria] = useState<Categoria>(p?.categoria ?? 'comida')
-  const [costo, setCosto] = useState(p?.costo_estimado != null ? String(p.costo_estimado) : '')
   const [notas, setNotas] = useState(p?.notas ?? '')
   const [error, setError] = useState<string | null>(null)
   const guardar = async (e: FormEvent) => {
     e.preventDefault()
-    const err = await polo.guardarPanorama({ id: p?.id, titulo, categoria, costo_estimado: numero(costo), notas })
+    const err = await polo.guardarPanorama({ id: p?.id, titulo, categoria, notas })
     if (err) return setError(err)
     cerrar()
   }
@@ -393,7 +384,6 @@ function HojaPanorama({ p, polo, cerrar, planificar }: { p: Panorama | null; pol
       <form className="formulario" onSubmit={guardar}>
         <Campo etiqueta="Panorama"><input value={titulo} onChange={e => setTitulo(e.target.value)} placeholder="Ej.: Cena en el restaurante peruano" maxLength={200} required /></Campo>
         <ChipsCategoria valor={categoria} cambiar={setCategoria} />
-        <Campo etiqueta="Costo estimado ($, opcional)"><input inputMode="numeric" value={costo} onChange={e => setCosto(e.target.value.replace(/\D/g, ''))} /></Campo>
         <Campo etiqueta="Notas (opcional)"><textarea rows={2} value={notas} onChange={e => setNotas(e.target.value)} placeholder="Dónde, qué le gusta, link…" /></Campo>
         {error && <p className="error">{error}</p>}
         <button type="submit" className="boton lleno ancho">Guardar</button>
