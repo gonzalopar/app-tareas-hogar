@@ -14,6 +14,10 @@ import { Icono } from './Icono.tsx'
 import { Avatar } from './Avatar.tsx'
 import { Peliculas } from './Peliculas.tsx'
 import { usePeliculas } from './lib/peliculas.ts'
+import { Campo, HojaInferior } from './Hoja.tsx'
+import { Pololeo } from './Pololeo.tsx'
+import { esDueno } from './lib/pololeo.ts'
+import { usePololeo } from './lib/pololeoDatos.ts'
 import './App.css'
 
 const fmtHora = new Intl.DateTimeFormat('es-CL', { timeZone: ZONA, hour: '2-digit', minute: '2-digit' })
@@ -129,12 +133,8 @@ function Ingreso() {
   )
 }
 
-function Campo({ etiqueta, children }: { etiqueta: string; children: ReactNode }) {
-  return <label className="campo"><span>{etiqueta}</span>{children}</label>
-}
-
-type Pestana = 'mias' | 'lista' | 'puntajes' | 'premios' | 'peliculas' | 'mensajes'
-const PESTANAS: Pestana[] = ['mias', 'lista', 'puntajes', 'premios', 'peliculas', 'mensajes']
+type Pestana = 'mias' | 'lista' | 'puntajes' | 'premios' | 'peliculas' | 'pololeo' | 'mensajes'
+const PESTANAS: Pestana[] = ['mias', 'lista', 'puntajes', 'premios', 'peliculas', 'pololeo', 'mensajes']
 /** La pestaña va en la dirección (#mensajes): así una notificación abre el chat y el service worker sabe si está a la vista. */
 const pestanaInicial = (): Pestana => PESTANAS.find(p => '#' + p === location.hash) ?? 'mias'
 type Hoja = { tipo: 'editar'; tarea: Tarea | null } | { tipo: 'excel' } | { tipo: 'perfil' } | { tipo: 'recompensa'; r: Recompensa | null } | { tipo: 'ajuste'; clase: Ajuste['tipo'] } | null
@@ -159,7 +159,7 @@ function Hogar() {
   // Tocar una notificación de mensaje con la app ya abierta.
   useEffect(() => {
     if (!('serviceWorker' in navigator)) return
-    const alRecibir = (e: MessageEvent) => { if (e.data?.abrir === 'mensajes') setPestana('mensajes') }
+    const alRecibir = (e: MessageEvent) => { if (PESTANAS.includes(e.data?.abrir)) setPestana(e.data.abrir) }
     navigator.serviceWorker.addEventListener('message', alRecibir)
     return () => navigator.serviceWorker.removeEventListener('message', alRecibir)
   }, [])
@@ -194,46 +194,52 @@ function Hogar() {
   const avisos = datos.solicitudes.filter(x => x.estado === 'pendiente' && x.destinatario_id === perfil.id).length
     + datos.ajustes.filter(a => a.estado === 'pendiente' && a.perfil_id !== perfil.id).length
   const otro = datos.perfiles.find(p => p.id !== perfil.id)!
-  const titulos: Record<Pestana, string> = { mias: 'Mis tareas', lista: 'Todas las tareas', puntajes: 'Puntajes', premios: 'Premios', peliculas: 'Películas', mensajes: otro.nombre }
+  const titulos: Record<Pestana, string> = { mias: 'Mis tareas', lista: 'Todas las tareas', puntajes: 'Puntajes', premios: 'Premios', peliculas: 'Películas', pololeo: 'Pololeo', mensajes: otro.nombre }
+  // Pololeo es solo del perfil de Gonzalo.
+  const conPololeo = esDueno(perfil.nombre)
+  const pestanaVisible: Pestana = pestana === 'pololeo' && !conPololeo ? 'mias' : pestana
+  const navegacion = ([['mias', 'tareas', 'Mis tareas'], ['lista', 'lista', 'Tareas'], ['puntajes', 'trofeo', 'Puntajes'], ['premios', 'regalo', 'Premios'], ['peliculas', 'pelicula', 'Películas'], ['pololeo', 'corazon', 'Pololeo'], ['mensajes', 'chat', 'Mensajes']] as const)
+    .filter(([id]) => id !== 'pololeo' || conPololeo)
 
   return (
     <div className="app">
       <header className="barra">
-        {pestana === 'mensajes'
+        {pestanaVisible === 'mensajes'
           ? <span className="avatar-barra"><Avatar perfil={otro} /></span>
           : <img className="logo-barra" src="logo.webp" alt="" width={60} height={36} />}
-        <h1>{titulos[pestana]}</h1>
-        {pestana === 'lista' && (
+        <h1>{titulos[pestanaVisible]}</h1>
+        {pestanaVisible === 'lista' && (
           <button className="icono-boton" aria-label="Cargar Excel" onClick={() => setHoja({ tipo: 'excel' })}><Icono n="subir" /></button>
         )}
         <button className="icono-boton" aria-label="Perfil" onClick={() => setHoja({ tipo: 'perfil' })}><Avatar perfil={perfil} /></button>
       </header>
 
-      <main className={`contenido${pestana === 'mensajes' ? ' chat' : ''}`}>
-        {pestana === 'mias' && <MisTareas datos={datos} perfil={perfil} ahora={ahora} irALista={() => setPestana('lista')} />}
-        {pestana === 'lista' && <Lista datos={datos} perfil={perfil} ahora={ahora} editar={t => setHoja({ tipo: 'editar', tarea: t })} />}
-        {pestana === 'puntajes' && <Puntajes datos={datos} perfil={perfil} ahora={ahora} ajustar={clase => setHoja({ tipo: 'ajuste', clase })} />}
-        {pestana === 'premios' && <Premios datos={datos} perfil={perfil} ahora={ahora} editar={r => setHoja({ tipo: 'recompensa', r })} />}
-        {pestana === 'peliculas' && <Peliculas pelis={pelis} perfil={perfil} perfiles={datos.perfiles} />}
-        {pestana === 'mensajes' && <Chat chat={chat} perfil={perfil} otro={otro} />}
+      <main className={`contenido${pestanaVisible === 'mensajes' ? ' chat' : ''}`}>
+        {pestanaVisible === 'mias' && <MisTareas datos={datos} perfil={perfil} ahora={ahora} irALista={() => setPestana('lista')} />}
+        {pestanaVisible === 'lista' && <Lista datos={datos} perfil={perfil} ahora={ahora} editar={t => setHoja({ tipo: 'editar', tarea: t })} />}
+        {pestanaVisible === 'puntajes' && <Puntajes datos={datos} perfil={perfil} ahora={ahora} ajustar={clase => setHoja({ tipo: 'ajuste', clase })} />}
+        {pestanaVisible === 'premios' && <Premios datos={datos} perfil={perfil} ahora={ahora} editar={r => setHoja({ tipo: 'recompensa', r })} />}
+        {pestanaVisible === 'peliculas' && <Peliculas pelis={pelis} perfil={perfil} perfiles={datos.perfiles} />}
+        {pestanaVisible === 'pololeo' && <PestanaPololeo perfilId={perfil.id} ahora={ahora} />}
+        {pestanaVisible === 'mensajes' && <Chat chat={chat} perfil={perfil} otro={otro} />}
       </main>
 
-      {pestana === 'premios' && datos.premios && (
+      {pestanaVisible === 'premios' && datos.premios && (
         <button className="fab" onClick={() => setHoja({ tipo: 'recompensa', r: null })}><Icono n="mas" /> Recompensa</button>
       )}
-      {pestana === 'lista' && (
+      {pestanaVisible === 'lista' && (
         <button className="fab" onClick={() => setHoja({ tipo: 'editar', tarea: null })}><Icono n="mas" /> Nueva</button>
       )}
 
       <div className={`pie${escribiendo ? ' escribiendo' : ''}`} ref={pie}>
-        {pestana === 'mensajes' && chat.disponible && (
+        {pestanaVisible === 'mensajes' && chat.disponible && (
           <Redactar enviar={(t, f) => chat.enviar(perfil.id, otro.id, t, f)} enfocado={setEscribiendo} />
         )}
-        <nav className="navegacion">
-          {([['mias', 'tareas', 'Mis tareas'], ['lista', 'lista', 'Tareas'], ['puntajes', 'trofeo', 'Puntajes'], ['premios', 'regalo', 'Premios'], ['peliculas', 'pelicula', 'Películas'], ['mensajes', 'chat', 'Mensajes']] as const).map(([id, ic, txt]) => {
+        <nav className={`navegacion${navegacion.length > 6 ? ' apretada' : ''}`}>
+          {navegacion.map(([id, ic, txt]) => {
             const n = id === 'mias' ? avisos : id === 'mensajes' ? noLeidos : 0
             return (
-              <button key={id} className={pestana === id ? 'activa' : ''} onClick={() => setPestana(id)}>
+              <button key={id} className={pestanaVisible === id ? 'activa' : ''} onClick={() => setPestana(id)}>
                 <span className="pildora"><Icono n={ic} />{n > 0 && <span className="insignia">{n}</span>}</span>
                 <span>{txt}</span>
               </button>
@@ -265,6 +271,12 @@ function Hogar() {
       )}
     </div>
   )
+}
+
+/** Carga los datos de Pololeo solo mientras la pestaña está abierta. */
+function PestanaPololeo({ perfilId, ahora }: { perfilId: number; ahora: Date }) {
+  const polo = usePololeo(perfilId)
+  return <Pololeo polo={polo} ahora={ahora} />
 }
 
 function CrearPerfiles() {
@@ -811,18 +823,6 @@ function Lista({ datos, perfil, ahora, editar }: { datos: Datos; perfil: Perfil;
   )
 }
 
-
-function HojaInferior({ titulo, cerrar, children }: { titulo: string; cerrar: () => void; children: ReactNode }) {
-  return (
-    <div className="velo" onClick={cerrar}>
-      <div className="hoja" onClick={e => e.stopPropagation()} role="dialog" aria-label={titulo}>
-        <div className="asa" />
-        <h2 className="hoja-titulo">{titulo}</h2>
-        {children}
-      </div>
-    </div>
-  )
-}
 
 function EditarTarea({ tarea, datos, cerrar }: { tarea: Tarea | null; datos: Datos; cerrar: () => void }) {
   const [nombre, setNombre] = useState(tarea?.nombre ?? '')

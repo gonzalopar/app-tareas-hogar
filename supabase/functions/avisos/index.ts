@@ -632,6 +632,101 @@ function totalesSemana(movs, semana) {
   return tot;
 }
 
+// src/lib/pololeo.ts
+var NOMBRE_CATEGORIA = {
+  comida: "Comida",
+  salida: "Salida",
+  panorama: "Panorama",
+  viaje: "Viaje",
+  regalo: "Regalo",
+  detalle: "Detalle"
+};
+var EMOJI_CATEGORIA = {
+  comida: "\u{1F37D}\uFE0F",
+  salida: "\u{1F3AD}",
+  panorama: "\u{1F304}",
+  viaje: "\u{1F9F3}",
+  regalo: "\u{1F381}",
+  detalle: "\u{1F48C}"
+};
+var EN_CURSO = ["sugerido", "planificado", "confirmado"];
+var DIA_MS = 864e5;
+var pad2 = (n) => String(n).padStart(2, "0");
+function diaLocal(instante) {
+  const z = toZonedTime(instante, ZONA);
+  return `${z.getFullYear()}-${pad2(z.getMonth() + 1)}-${pad2(z.getDate())}`;
+}
+function horaLocal(instante) {
+  const z = toZonedTime(instante, ZONA);
+  return { hora: z.getHours(), diaSemana: z.getDay() };
+}
+var diasEntre = (a, b) => Math.round((Date.parse(b + "T00:00:00Z") - Date.parse(a + "T00:00:00Z")) / DIA_MS);
+var esBisiesto = (y) => y % 4 === 0 && y % 100 !== 0 || y % 400 === 0;
+function proximaOcurrencia(f, hoy) {
+  if (!f.anual) {
+    const dias = diasEntre(hoy, f.fecha);
+    return dias < 0 ? null : { dia: f.fecha, dias, anos: null };
+  }
+  const [y0, m, d] = f.fecha.split("-").map(Number);
+  const y = Number(hoy.slice(0, 4));
+  const en = (a\u00F1o) => `${a\u00F1o}-${pad2(m)}-${pad2(m === 2 && d === 29 && !esBisiesto(a\u00F1o) ? 28 : d)}`;
+  let dia = en(y);
+  if (diasEntre(hoy, dia) < 0) dia = en(y + 1);
+  const anos = Number(dia.slice(0, 4)) - y0;
+  return { dia, dias: diasEntre(hoy, dia), anos: anos > 0 ? anos : null };
+}
+function avisosDeFechas(fechas, ahora, horaAviso) {
+  if (horaLocal(ahora).hora < horaAviso) return [];
+  const hoy = diaLocal(ahora);
+  const r = [];
+  for (const f of fechas) {
+    const o = proximaOcurrencia(f, hoy);
+    if (o && f.avisos.includes(o.dias)) r.push({ clave: `pf|${f.id}|${o.dia}|${o.dias}`, fecha: f, ocurrencia: o });
+  }
+  return r;
+}
+function textoAvisoFecha({ fecha, ocurrencia: o }) {
+  const cuando = o.dias === 0 ? "Hoy" : o.dias === 1 ? "Ma\xF1ana" : `En ${o.dias} d\xEDas`;
+  const anos = o.anos ? ` (${o.anos} ${o.anos === 1 ? "a\xF1o" : "a\xF1os"})` : "";
+  const consejo = o.dias >= 7 ? "Buen momento para reservar o comprar algo." : o.dias > 0 ? "\xBFYa tienes todo listo?" : "\xA1Que sea un gran d\xEDa!";
+  return { titulo: `\u{1F49B} ${cuando}: ${fecha.nombre}${anos}`, cuerpo: consejo };
+}
+var instantePlan = (p) => Date.parse(p.realizado_en ?? p.inicio ?? p.creado_en);
+function elegirPanorama(panoramas, planes, ahora, azar = Math.random) {
+  const activos = panoramas.filter((p) => !p.archivado);
+  const enCurso = new Set(planes.filter((p) => EN_CURSO.includes(p.estado)).map((p) => p.panorama_id));
+  const rechazados = new Set(planes.filter((p) => p.estado === "descartado" && ahora.getTime() - Date.parse(p.creado_en) < 21 * DIA_MS).map((p) => p.panorama_id));
+  let candidatos = activos.filter((p) => !enCurso.has(p.id) && !rechazados.has(p.id));
+  if (candidatos.length === 0) candidatos = activos.filter((p) => !enCurso.has(p.id));
+  if (candidatos.length === 0) return null;
+  const hechos = planes.filter((p) => p.estado === "realizado" || p.estado === "confirmado" || p.estado === "planificado");
+  const ultimo = [...hechos].sort((a, b) => instantePlan(b) - instantePlan(a))[0];
+  const pesos = candidatos.map((c) => {
+    const suyos = planes.filter((p) => p.panorama_id === c.id && p.estado === "realizado").sort((a, b) => instantePlan(b) - instantePlan(a));
+    const dias = suyos.length ? Math.max(0, (ahora.getTime() - instantePlan(suyos[0])) / DIA_MS) : 365;
+    let w = Math.min(dias, 365) + 30;
+    if (ultimo && ultimo.categoria === c.categoria) w *= 0.3;
+    if (suyos[0]?.repetir === false) w *= 0.15;
+    const notas = suyos.map((s) => s.nota).filter((n) => n !== null);
+    if (notas.length && notas.reduce((a, b) => a + b, 0) / notas.length >= 4) w *= 1.3;
+    return w;
+  });
+  const total = pesos.reduce((a, b) => a + b, 0);
+  let x = azar() * total;
+  for (let i = 0; i < candidatos.length; i++) {
+    x -= pesos[i];
+    if (x < 0) return candidatos[i];
+  }
+  return candidatos[candidatos.length - 1];
+}
+function tocaSugerencia(a, planes, ahora) {
+  if (!a.sugerencias) return false;
+  const { hora, diaSemana } = horaLocal(ahora);
+  if (diaSemana !== a.dia_semana || hora < a.hora) return false;
+  const ultima = Math.max(0, ...planes.filter((p) => p.automatica).map((p) => Date.parse(p.creado_en)));
+  return ahora.getTime() - ultima >= (a.cada_semanas * 7 - 1) * DIA_MS;
+}
+
 // supabase/functions/avisos/fuente.ts
 var URL_BASE = Deno.env.get("SUPABASE_URL");
 var CLAVE = (() => {
@@ -760,8 +855,8 @@ Deno.serve(async (req) => {
   ]);
   const nombre = (id) => perfiles.find((p) => p.id === id)?.nombre ?? "?";
   const enviados = [];
-  async function enviar(perfilId, titulo, cuerpo, etiqueta) {
-    for (const id of await empujar(app, suscripciones, perfilId, { titulo, cuerpo, etiqueta }, 6 * 3600)) enviados.push(`${etiqueta} \u2192 ${nombre(id)}`);
+  async function enviar(perfilId, titulo, cuerpo, etiqueta, abrir) {
+    for (const id of await empujar(app, suscripciones, perfilId, { titulo, cuerpo, etiqueta, abrir }, 6 * 3600)) enviados.push(`${etiqueta} \u2192 ${nombre(id)}`);
   }
   const hechas = new Set(completadas.map((c) => `${c.tarea_id}|${c.periodo}`));
   for (const p of perfiles) {
@@ -800,5 +895,56 @@ Deno.serve(async (req) => {
     });
     await enviar(null, titulo, "Qued\xF3 pendiente \u2192\n" + pendientes.join("\n"), "resumen");
   }
+  try {
+    await pololeo(ahora, enviar);
+  } catch (e) {
+    console.error("pololeo", e);
+  }
   return new Response(JSON.stringify({ ok: true, enviados }), { headers: { "Content-Type": "application/json" } });
 });
+async function pololeo(ahora, enviar) {
+  let ajustes;
+  try {
+    ajustes = await leer("pololeo_ajustes", "select=*&id=eq.1");
+  } catch {
+    return;
+  }
+  const a = ajustes[0];
+  if (!a?.perfil_id) return;
+  const [panoramas, planes, fechas] = await Promise.all([
+    leer("pololeo_panoramas"),
+    leer("pololeo_planes"),
+    leer("pololeo_fechas")
+  ]);
+  for (const x of avisosDeFechas(fechas, ahora, a.hora_fechas)) {
+    if (!await marcar(x.clave)) continue;
+    const { titulo, cuerpo } = textoAvisoFecha(x);
+    await enviar(a.perfil_id, titulo, cuerpo, `pololeo-fecha-${x.fecha.id}`, "pololeo");
+  }
+  if (!tocaSugerencia(a, planes, ahora)) return;
+  const dia = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Santiago" }).format(ahora);
+  if (!await marcar(`ps|${dia}`)) return;
+  const pendientes = planes.filter((p) => p.estado === "sugerido");
+  if (pendientes.length) {
+    const r2 = await fetch(
+      `${URL_BASE}/rest/v1/pololeo_planes?id=in.(${pendientes.map((p) => p.id).join(",")})`,
+      { method: "PATCH", headers: { ...H, Prefer: "return=minimal" }, body: JSON.stringify({ estado: "descartado" }) }
+    );
+    if (!r2.ok) console.error("pololeo_planes", r2.status, await r2.text());
+  }
+  const elegido = elegirPanorama(panoramas, planes.map((p) => p.estado === "sugerido" ? { ...p, estado: "descartado" } : p), ahora);
+  if (!elegido) return;
+  const r = await fetch(`${URL_BASE}/rest/v1/pololeo_planes`, {
+    method: "POST",
+    headers: { ...H, Prefer: "return=minimal" },
+    body: JSON.stringify({ panorama_id: elegido.id, titulo: elegido.titulo, categoria: elegido.categoria, estado: "sugerido", automatica: true })
+  });
+  if (!r.ok) throw new Error(`pololeo_planes: ${r.status} ${await r.text()}`);
+  await enviar(
+    a.perfil_id,
+    `\u{1F49B} \xBFQu\xE9 tal esta idea? ${EMOJI_CATEGORIA[elegido.categoria]}`,
+    `${elegido.titulo} (${NOMBRE_CATEGORIA[elegido.categoria]}). \xC1brela en Pololeo para planificarla.`,
+    "pololeo-sugerencia",
+    "pololeo"
+  );
+}

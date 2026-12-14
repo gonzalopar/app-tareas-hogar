@@ -6,6 +6,8 @@
 //      diaria → 20:00 · semanal y quincenal → domingo 18:00 · mensual → último día 10:00 (hora de Chile)
 //      Las tareas "cuando sea necesario" no tienen recordatorio.
 //  - Domingo 22:00: resumen de la semana cerrada a ambos perfiles (ganador y no cumplidas).
+//  - Pololeo (solo al perfil dueño de la pestaña): sugerencia de panorama el día y la hora configurados,
+//    y avisos de fechas clave (por defecto 14 días, 3 días y el mismo día, a las 10:00).
 //
 // Además, la base de datos la llama al guardarse cada mensaje del chat ({ mensaje: id }, disparador
 // de la migración 008): envía la notificación al otro perfil, una sola vez por mensaje. No requiere
@@ -14,6 +16,7 @@ import * as webpush from 'jsr:@negrel/webpush@0.5.0'
 import { periodoDe, type Periodicidad } from '../../../src/lib/periodos.ts'
 import { movimientos, totalesSemana, type Completada, type Seleccion, type Tarea } from '../../../src/lib/puntaje.ts'
 import { semanaAnterior, semanaDe } from '../../../src/lib/semana.ts'
+import { EMOJI_CATEGORIA, NOMBRE_CATEGORIA, avisosDeFechas, elegirPanorama, textoAvisoFecha, tocaSugerencia, type AjustesPololeo, type FechaClave, type Panorama, type Plan } from '../../../src/lib/pololeo.ts'
 
 interface Perfil { id: number; nombre: string }
 interface Suscripcion { endpoint: string; perfil_id: number; p256dh: string; auth: string }
@@ -147,8 +150,8 @@ Deno.serve(async req => {
   const nombre = (id: number) => perfiles.find(p => p.id === id)?.nombre ?? '?'
   const enviados: string[] = []
 
-  async function enviar(perfilId: number | null, titulo: string, cuerpo: string, etiqueta: string) {
-    for (const id of await empujar(app, suscripciones, perfilId, { titulo, cuerpo, etiqueta }, 6 * 3600)) enviados.push(`${etiqueta} → ${nombre(id)}`)
+  async function enviar(perfilId: number | null, titulo: string, cuerpo: string, etiqueta: string, abrir?: string) {
+    for (const id of await empujar(app, suscripciones, perfilId, { titulo, cuerpo, etiqueta, abrir }, 6 * 3600)) enviados.push(`${etiqueta} → ${nombre(id)}`)
   }
 
   // 1) Recordatorios por perfil.
@@ -189,5 +192,49 @@ Deno.serve(async req => {
     await enviar(null, titulo, 'Quedó pendiente →\n' + pendientes.join('\n'), 'resumen')
   }
 
+  // 3) Pololeo.
+  try { await pololeo(ahora, enviar) } catch (e) { console.error('pololeo', e) }
+
   return new Response(JSON.stringify({ ok: true, enviados }), { headers: { 'Content-Type': 'application/json' } })
 })
+
+type Enviar = (perfilId: number | null, titulo: string, cuerpo: string, etiqueta: string, abrir?: string) => Promise<void>
+
+/** Sugerencias periódicas de panoramas y avisos de fechas clave, solo al perfil dueño de la pestaña. */
+async function pololeo(ahora: Date, enviar: Enviar) {
+  let ajustes: AjustesPololeo[]
+  try { ajustes = await leer<AjustesPololeo>('pololeo_ajustes', 'select=*&id=eq.1') } catch { return } // migración 011 pendiente
+  const a = ajustes[0]
+  if (!a?.perfil_id) return
+  const [panoramas, planes, fechas] = await Promise.all([
+    leer<Panorama>('pololeo_panoramas'),
+    leer<Plan>('pololeo_planes'),
+    leer<FechaClave>('pololeo_fechas'),
+  ])
+
+  for (const x of avisosDeFechas(fechas, ahora, a.hora_fechas)) {
+    if (!await marcar(x.clave)) continue
+    const { titulo, cuerpo } = textoAvisoFecha(x)
+    await enviar(a.perfil_id, titulo, cuerpo, `pololeo-fecha-${x.fecha.id}`, 'pololeo')
+  }
+
+  if (!tocaSugerencia(a, planes, ahora)) return
+  const dia = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Santiago' }).format(ahora)
+  if (!await marcar(`ps|${dia}`)) return
+  // La sugerencia anterior que nadie respondió se descarta.
+  const pendientes = planes.filter(p => p.estado === 'sugerido')
+  if (pendientes.length) {
+    const r = await fetch(`${URL_BASE}/rest/v1/pololeo_planes?id=in.(${pendientes.map(p => p.id).join(',')})`,
+      { method: 'PATCH', headers: { ...H, Prefer: 'return=minimal' }, body: JSON.stringify({ estado: 'descartado' }) })
+    if (!r.ok) console.error('pololeo_planes', r.status, await r.text())
+  }
+  const elegido = elegirPanorama(panoramas, planes.map(p => p.estado === 'sugerido' ? { ...p, estado: 'descartado' as const } : p), ahora)
+  if (!elegido) return
+  const r = await fetch(`${URL_BASE}/rest/v1/pololeo_planes`, {
+    method: 'POST', headers: { ...H, Prefer: 'return=minimal' },
+    body: JSON.stringify({ panorama_id: elegido.id, titulo: elegido.titulo, categoria: elegido.categoria, estado: 'sugerido', automatica: true }),
+  })
+  if (!r.ok) throw new Error(`pololeo_planes: ${r.status} ${await r.text()}`)
+  await enviar(a.perfil_id, `💛 ¿Qué tal esta idea? ${EMOJI_CATEGORIA[elegido.categoria]}`,
+    `${elegido.titulo} (${NOMBRE_CATEGORIA[elegido.categoria]}). Ábrela en Pololeo para planificarla.`, 'pololeo-sugerencia', 'pololeo')
+}

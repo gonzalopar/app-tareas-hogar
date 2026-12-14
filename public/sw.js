@@ -1,6 +1,6 @@
 // Service worker: deja la app instalable, la abre sin red y muestra los avisos push.
 // Los datos siempre vienen de Supabase (no se guardan en caché).
-const CACHE = 'tareas-v7'
+const CACHE = 'tareas-v8'
 self.addEventListener('install', e => { self.skipWaiting(); e.waitUntil(caches.open(CACHE).then(c => c.addAll(['./', './index.html']))) })
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k))))); self.clients.claim() })
 self.addEventListener('fetch', e => {
@@ -18,7 +18,7 @@ self.addEventListener('push', e => {
   try { d = { ...d, ...e.data.json() } } catch { if (e.data) d.cuerpo = e.data.text() }
   e.waitUntil(d.tipo === 'mensaje' ? avisoMensaje(d) : self.registration.showNotification(d.titulo, {
     body: d.cuerpo, tag: d.etiqueta, renotify: true,
-    icon: 'icon-192.png', badge: 'icon-192.png', lang: 'es-CL',
+    icon: 'icon-192.png', badge: 'icon-192.png', lang: 'es-CL', data: { abrir: d.abrir },
   }))
 })
 
