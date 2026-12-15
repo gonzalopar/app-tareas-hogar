@@ -9,6 +9,8 @@ test('rechaza acciones y parámetros fuera de la lista', () => {
   assert.match(motivoRechazo({ dispositivo: 'tv', accion: 'youtube', params: { video_id: '"&calc' } }), /video_id/)
   assert.match(motivoRechazo({ dispositivo: 'tv', accion: 'volumen', params: { nivel: 3.5 } }), /nivel/)
   assert.equal(motivoRechazo({ dispositivo: 'tv', accion: 'tecla', params: { boton: 'ENTER' } }), null)
+  assert.equal(motivoRechazo({ dispositivo: 'tv2', accion: 'tecla', params: { boton: 'HOME' } }), null)
+  assert.match(motivoRechazo({ dispositivo: 'tv3', accion: 'apagar' }), /desconocido/)
 })
 
 test('arma los comandos de Windows sin shell', () => {
@@ -31,6 +33,7 @@ test('lee la salida de claude -p y separa lo que pide confirmar', () => {
   const salida = JSON.stringify({ type: 'result', is_error: false, structured_output: { respuesta: 'Listo', ordenes: [
     { dispositivo: 'tv', accion: 'youtube', params: { consulta: 'Mon Laferte karaoke', app: null, url: null, boton: null, tecla: null, nivel: null, activo: null, texto: null } },
     { dispositivo: 'tv', accion: 'volumen_bajar', params: { consulta: null } },
+    { dispositivo: 'tv2', accion: 'apagar', params: {} },
     { dispositivo: 'pc', accion: 'apagar', params: {} },
     { dispositivo: 'pc', accion: 'abrir_url', params: { url: 'file:///C:/' } },
     { dispositivo: 'pc', accion: 'interpretar', params: { texto: 'bucle' } },
@@ -40,6 +43,7 @@ test('lee la salida de claude -p y separa lo que pide confirmar', () => {
   assert.deepEqual(r.ordenes, [
     { dispositivo: 'tv', accion: 'youtube', params: { consulta: 'Mon Laferte karaoke' } },
     { dispositivo: 'tv', accion: 'volumen_bajar', params: {} },
+    { dispositivo: 'tv2', accion: 'apagar', params: {} },
   ])
   assert.deepEqual(r.por_confirmar, [{ dispositivo: 'pc', accion: 'apagar', params: {} }])
 })
@@ -49,9 +53,11 @@ test('un error de Claude Code se informa', () => {
 })
 
 test('claude -p usa la sesión iniciada (sin --bare) y no pide permisos', () => {
-  const a = argumentosClaude(['YouTube'], undefined)
+  const a = argumentosClaude([{ id: 'tv', nombre: 'living', apps: ['YouTube'] }, { id: 'tv2', nombre: 'dormitorio', apps: ['Netflix'] }], undefined)
   assert.ok(a.includes('-p') && !a.includes('--bare'))
   assert.equal(a[a.indexOf('--permission-mode') + 1], 'dontAsk')
-  assert.match(a[a.indexOf('--append-system-prompt') + 1], /YouTube/)
+  const prompt = a[a.indexOf('--append-system-prompt') + 1]
+  assert.match(prompt, /"tv": televisor LG webOS del living.*YouTube/)
+  assert.match(prompt, /"tv2": televisor LG webOS del dormitorio.*Netflix/)
   assert.ok(JSON.parse(a[a.indexOf('--json-schema') + 1]).properties.ordenes)
 })

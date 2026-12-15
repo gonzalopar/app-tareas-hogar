@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import type { Perfil } from './lib/datos.ts'
-import { enLinea, useControl, type Comando, type Dispositivo, type Interpretacion, type Orden, type Params, type Video } from './lib/control.ts'
+import { enLinea, NOMBRE_DISPOSITIVO, useControl, type Comando, type Dispositivo, type InfoTv, type Interpretacion, type Orden, type Params, type Video } from './lib/control.ts'
 import { Icono } from './Icono.tsx'
 
 export type VistaControl = 'tv' | 'pc' | 'voz'
@@ -11,12 +11,19 @@ const fmtHora = new Intl.DateTimeFormat('es-CL', { hour: '2-digit', minute: '2-d
 const FAVORITAS = ['youtube', 'netflix', 'disney', 'prime', 'max', 'spotify', 'paramount', 'apple tv', 'twitch', 'navegador', 'web browser']
 /** Acciones del PC que no se ejecutan por voz sin confirmar. */
 const DELICADAS = ['apagar', 'suspender', 'bloquear']
+type IdTv = 'tv' | 'tv2'
+/** "TV living" si el agente le puso nombre (TV_NOMBRE en su .env); si no, "TV" / "TV 2". */
+const nombreTv = (id: IdTv, info?: InfoTv) => info?.nombre ? `TV ${info.nombre}` : NOMBRE_DISPOSITIVO[id]
 
 /** Pestaña Control: el agente del PC ejecuta las órdenes en el PC y en la TV. */
 export function Control({ vista, perfil }: { vista: VistaControl; perfil: Perfil }) {
   const ctl = useControl()
   const [aviso, setAviso] = useState<string | null>(null)
   const mandar = async (o: Orden | Orden[]) => setAviso(await ctl.enviar(Array.isArray(o) ? o : [o], perfil.id))
+  const [tvElegida, setTvElegida] = useState<IdTv>(() => localStorage.getItem('tv-elegida') === 'tv2' ? 'tv2' : 'tv')
+  const hayTv2 = !!ctl.agente?.info.tv2
+  const tvActual: IdTv = hayTv2 ? tvElegida : 'tv'
+  const elegirTv = (id: IdTv) => { setTvElegida(id); localStorage.setItem('tv-elegida', id) }
 
   if (!ctl.disponible) {
     return <div className="vacio"><Icono n="tv" /><p>Falta crear las tablas del control (migración 015). Se aplican solas al publicar en main.</p></div>
@@ -25,7 +32,16 @@ export function Control({ vista, perfil }: { vista: VistaControl; perfil: Perfil
     <>
       <EstadoAgente ctl={ctl} />
       {(aviso || ctl.error) && <p className="error">{aviso ?? ctl.error}</p>}
-      {vista === 'tv' && <ControlTv ctl={ctl} mandar={mandar} />}
+      {vista === 'tv' && hayTv2 && (
+        <div className="chips selector-tv" role="tablist" aria-label="Televisor">
+          {(['tv', 'tv2'] as const).map(id => (
+            <button key={id} role="tab" aria-selected={tvActual === id} className={`chip${tvActual === id ? ' sel' : ''}`} onClick={() => elegirTv(id)}>
+              {nombreTv(id, ctl.agente?.info[id])}
+            </button>
+          ))}
+        </div>
+      )}
+      {vista === 'tv' && <ControlTv key={tvActual} id={tvActual} ctl={ctl} mandar={mandar} />}
       {vista === 'pc' && <ControlPc ctl={ctl} mandar={mandar} />}
       {vista === 'voz' && <ControlVoz ctl={ctl} mandar={mandar} perfilId={perfil.id} />}
       <Historial comandos={ctl.comandos} />
@@ -48,14 +64,21 @@ function EstadoAgente({ ctl }: { ctl: Ctl }) {
       </div>
     )
   }
-  const tv = a!.info.tv
-  const textoTv = !tv ? 'TV sin configurar' : tv.conectada ? (tv.encendida === false ? 'TV en espera' : 'TV conectada') : 'TV apagada o fuera de alcance'
+  const estadoTv = (id: IdTv) => {
+    const t = a!.info[id]
+    if (!t) return id === 'tv' ? 'TV sin configurar' : null
+    const n = nombreTv(id, t)
+    if (!t.conectada) return `${n} apagada o fuera de alcance`
+    if (t.encendida === false) return `${n} en espera`
+    return `${n} conectada${typeof t.volumen === 'number' ? ` · volumen ${t.volumen}${t.silenciada ? ' (silencio)' : ''}` : ''}`
+  }
+  const textoTv = [estadoTv('tv'), estadoTv('tv2')].filter(Boolean).join(' · ')
   return (
     <div className="estado-agente">
       <span className="punto" />
       <div>
         <strong>{a!.info.pc?.nombre ?? 'PC'} en línea</strong>
-        <small>{textoTv}{tv?.conectada && typeof tv.volumen === 'number' ? ` · volumen ${tv.volumen}${tv.silenciada ? ' (silencio)' : ''}` : ''}</small>
+        <small>{textoTv}</small>
       </div>
     </div>
   )
@@ -69,10 +92,11 @@ function Boton({ ic, txt, onClick, clase = 'tonal' }: { ic: Parameters<typeof Ic
   return <button className={`boton-control ${clase}`} onClick={onClick}><Icono n={ic} /><span>{txt}</span></button>
 }
 
-function ControlTv({ ctl, mandar }: { ctl: Ctl; mandar: (o: Orden | Orden[]) => void }) {
-  const tv = (accion: string, params?: Params) => mandar({ dispositivo: 'tv', accion, params })
+function ControlTv({ id, ctl, mandar }: { id: IdTv; ctl: Ctl; mandar: (o: Orden | Orden[]) => void }) {
+  const tv = (accion: string, params?: Params) => mandar({ dispositivo: id, accion, params })
   const tecla = (boton: string) => tv('tecla', { boton })
-  const apps = ctl.agente?.info.tv?.apps ?? []
+  const info = ctl.agente?.info[id]
+  const apps = info?.apps ?? []
   const orden = (t: string) => { const i = FAVORITAS.findIndex(f => t.toLowerCase().includes(f)); return i < 0 ? 99 : i }
   const visibles = [...apps].sort((a, b) => orden(a.titulo) - orden(b.titulo)).slice(0, 10)
   return (
@@ -99,7 +123,7 @@ function ControlTv({ ctl, mandar }: { ctl: Ctl; mandar: (o: Orden | Orden[]) => 
         </div>
         <div className="fila-control">
           <Boton ic="menos" txt="Vol −" onClick={() => tv('volumen_bajar')} />
-          <Boton ic="silencio" txt="Silencio" onClick={() => tv('silenciar', { activo: !ctl.agente?.info.tv?.silenciada })} />
+          <Boton ic="silencio" txt="Silencio" onClick={() => tv('silenciar', { activo: !info?.silenciada })} />
           <Boton ic="mas" txt="Vol +" onClick={() => tv('volumen_subir')} />
         </div>
       </Tarjeta>
@@ -110,7 +134,7 @@ function ControlTv({ ctl, mandar }: { ctl: Ctl; mandar: (o: Orden | Orden[]) => 
           </div>
         </Tarjeta>
       )}
-      <BuscarYoutube ctl={ctl} dispositivo="tv" mandar={mandar} />
+      <BuscarYoutube ctl={ctl} dispositivo={id} mandar={mandar} />
     </>
   )
 }
@@ -177,7 +201,7 @@ function BuscarYoutube({ ctl, dispositivo, mandar }: { ctl: Ctl; dispositivo: Di
     setVideos(r); setEstado(r.length ? null : 'Sin resultados.')
   }
   return (
-    <Tarjeta titulo={`YouTube en ${dispositivo === 'tv' ? 'la TV' : 'el PC'}`}>
+    <Tarjeta titulo={`YouTube en ${dispositivo === 'pc' ? 'el PC' : `la ${nombreTv(dispositivo, ctl.agente?.info[dispositivo])}`}`}>
       <form className="fila-buscar" onSubmit={e => void buscar(e)}>
         <input type="search" placeholder="karaoke Mon Laferte" value={q} onChange={e => setQ(e.target.value)} />
         <button className="icono-boton" aria-label="Buscar" disabled={!q.trim()}><Icono n="buscar" /></button>

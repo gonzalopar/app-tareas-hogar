@@ -6,6 +6,8 @@ test('acepta solo acciones de la lista de cada dispositivo', () => {
   assert.equal(ordenValida({ dispositivo: 'tv', accion: 'apagar' }), true)
   assert.equal(ordenValida({ dispositivo: 'pc', accion: 'bloquear' }), true)
   assert.equal(ordenValida({ dispositivo: 'tv', accion: 'bloquear' }), false)
+  assert.equal(ordenValida({ dispositivo: 'tv2', accion: 'volumen_subir' }), true)
+  assert.equal(ordenValida({ dispositivo: 'tv2', accion: 'bloquear' }), false)
   assert.equal(ordenValida({ dispositivo: 'pc', accion: 'ejecutar', params: { cmd: 'del' } }), false)
 })
 
@@ -26,6 +28,7 @@ test('valida los parámetros', () => {
 
 test('describe las órdenes para el historial', () => {
   assert.equal(describir({ dispositivo: 'tv', accion: 'volumen_subir' }), 'TV · Volumen +')
+  assert.equal(describir({ dispositivo: 'tv2', accion: 'apagar' }), 'TV 2 · Apagar')
   assert.equal(describir({ dispositivo: 'pc', accion: 'abrir_url', params: { url: 'https://youtube.com' } }), 'PC · Abrir youtube.com')
   assert.equal(describir({ dispositivo: 'tv', accion: 'youtube', params: { video_id: 'x', titulo: 'Tú sí sabes quererme' } }), 'TV · YouTube: Tú sí sabes quererme')
   assert.equal(describir({ dispositivo: 'tv', accion: 'apagar', descripcion: 'Apagar la tele' }), 'Apagar la tele')

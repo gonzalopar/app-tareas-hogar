@@ -19,6 +19,7 @@ Mientras el PC esté apagado o suspendido, nada se ejecuta; las órdenes que esp
    - `SUPABASE_URL` y `SUPABASE_PUBLISHABLE_KEY`: los mismos de la app.
    - `CORREO` y `CLAVE`: la cuenta del hogar.
    - `TV_IP`: la IP de la TV. Conviene reservarla en el router.
+   - Segunda TV (opcional): `TV2_IP`, `TV2_MAC` y `TV2_NOMBRE`. Su autorización queda en `clave-tv2`. `TV_NOMBRE`/`TV2_NOMBRE` (p. ej. living, dormitorio) se muestran en la app y la voz los entiende.
 4. Abrir una terminal en la carpeta y ejecutar `npm install`.
 5. Claude Code (para la voz): instalarlo con el instalador oficial (code.claude.com → *Set up*; en Windows deja `claude.exe` en el PATH), ejecutar `claude` una vez en la terminal e iniciar sesión con tu cuenta de Claude. Comprobar con `claude -p "hola"`.
 6. En la TV:

@@ -15,7 +15,7 @@ function demoAgente(): Agente {
     id: 'pc', visto_en: new Date().toISOString(),
     info: { version: 'demo', pc: { nombre: 'PC-SALA' }, tv: { conectada: true, encendida: true, volumen: 12, apps: [
       { id: 'youtube.leanback.v4', titulo: 'YouTube' }, { id: 'netflix', titulo: 'Netflix' }, { id: 'spotify-beehive', titulo: 'Spotify' },
-    ] } },
+    ] }, tv2: { conectada: true, encendida: true, volumen: 8, apps: [{ id: 'youtube.leanback.v4', titulo: 'YouTube' }] } },
   }
 }
 

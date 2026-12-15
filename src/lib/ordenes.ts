@@ -2,7 +2,8 @@
  * Control de dispositivos (migración 015). La app no habla con la TV ni con el PC:
  * deja una orden en `comandos` y el agente del PC (carpeta agente-pc) la ejecuta.
  */
-export type Dispositivo = 'tv' | 'pc'
+/** tv y tv2: televisores LG webOS de la casa (el agente los configura con TV_IP y TV2_IP). */
+export type Dispositivo = 'tv' | 'tv2' | 'pc'
 export type Params = Record<string, string | number | boolean>
 export interface Orden { dispositivo: Dispositivo; accion: string; params?: Params; descripcion?: string }
 export interface Comando extends Orden {
@@ -15,10 +16,12 @@ export interface Comando extends Orden {
   ejecutado_en: string | null
 }
 export interface AppTv { id: string; titulo: string }
+export interface InfoTv { nombre?: string; conectada?: boolean; encendida?: boolean; apps?: AppTv[]; volumen?: number; silenciada?: boolean; error?: string }
 export interface InfoAgente {
   version?: string
   pc?: { nombre?: string }
-  tv?: { conectada?: boolean; encendida?: boolean; apps?: AppTv[]; volumen?: number; silenciada?: boolean; error?: string }
+  tv?: InfoTv
+  tv2?: InfoTv
 }
 export interface Agente { id: string; visto_en: string; info: InfoAgente }
 
@@ -27,11 +30,16 @@ export const BOTONES_TV = ['UP', 'DOWN', 'LEFT', 'RIGHT', 'ENTER', 'BACK', 'HOME
 export const TECLAS_PC = ['play_pausa', 'siguiente', 'anterior'] as const
 
 /** Acciones que el agente acepta. Lo mismo valida el agente; cualquier otra cosa se rechaza. */
+const ACCIONES_TV = ['encender', 'apagar', 'volumen_subir', 'volumen_bajar', 'volumen', 'silenciar', 'tecla', 'abrir_app', 'youtube', 'mensaje'] as const
 export const ACCIONES: Record<Dispositivo, readonly string[]> = {
-  tv: ['encender', 'apagar', 'volumen_subir', 'volumen_bajar', 'volumen', 'silenciar', 'tecla', 'abrir_app', 'youtube', 'mensaje'],
+  tv: ACCIONES_TV,
+  tv2: ACCIONES_TV,
   // interpretar: texto libre que Claude Code, en el PC, convierte en otras órdenes.
   pc: ['abrir_url', 'youtube', 'volumen_subir', 'volumen_bajar', 'silenciar', 'multimedia', 'bloquear', 'suspender', 'apagar', 'cancelar_apagado', 'interpretar'],
 }
+
+/** Nombre corto del dispositivo para el historial y los títulos. */
+export const NOMBRE_DISPOSITIVO: Record<Dispositivo, string> = { tv: 'TV', tv2: 'TV 2', pc: 'PC' }
 
 /** El agente manda un latido cada 30 s; con 90 s sin latido se da por desconectado. */
 export const enLinea = (a: Agente | null, ahora = Date.now()) => !!a && ahora - new Date(a.visto_en).getTime() < 90_000
@@ -49,7 +57,7 @@ export function describir(o: Orden): string {
     bloquear: 'Bloquear', suspender: 'Suspender', cancelar_apagado: 'Cancelar apagado',
   }
   if (o.accion === 'interpretar') return `Voz: “${String(p.texto ?? '').slice(0, 80)}”`
-  return `${o.dispositivo === 'tv' ? 'TV' : 'PC'} · ${nombres[o.accion] ?? o.accion}`
+  return `${NOMBRE_DISPOSITIVO[o.dispositivo] ?? o.dispositivo} · ${nombres[o.accion] ?? o.accion}`
 }
 
 /** Valida una orden antes de enviarla (la misma regla que aplica el agente). */
