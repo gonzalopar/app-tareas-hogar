@@ -32,3 +32,11 @@ test('respuestas cambian el estado y generan el mensaje', () => {
   assert.equal(m.invitacion.inicio, inv.inicio)
   assert.equal(m.invitacion.estado, 'pendiente')
 })
+
+test('infoDe: un diseño de plantilla usa sus propios textos y emoji', async () => {
+  const { infoDe } = await import('./invitacion.ts')
+  const { ESTILO_INICIAL } = await import('./tienda.ts')
+  assert.equal(infoDe({ formato: 'gala' }).id, 'gala')
+  const f = infoDe({ formato: 'noche-x1', plantilla: { nombre: 'Noche', estilo: { ...ESTILO_INICIAL, aceptar: 'Voy', emoji: '🌙' }, imagen: null } })
+  assert.equal(f.id, 'plantilla'); assert.equal(f.aceptar, 'Voy'); assert.equal(f.emoji, '🌙'); assert.equal(f.nombre, 'Noche')
+})

@@ -50,15 +50,39 @@ export function demoDatos(): Datos {
     ],
     transferencias: true,
     recompensas: [
-      { id: 1, nombre: 'Elegir la película del viernes', puntos: 30, activa: true },
-      { id: 2, nombre: 'Desayuno en la cama', puntos: 60, activa: true },
-      { id: 3, nombre: 'Un día libre de tareas', puntos: 120, activa: true },
+      { id: 1, nombre: 'Elegir la película del viernes', puntos: 30, activa: true, ofrece_id: null, emoji: '🎬' },
+      { id: 2, nombre: 'Desayuno en la cama', puntos: 60, activa: true, ofrece_id: 2, emoji: '🥐', descripcion: 'Sábado o domingo' },
+      { id: 3, nombre: 'Un día libre de tareas', puntos: 120, activa: true, ofrece_id: null, emoji: '🏖️' },
+      { id: 4, nombre: 'Masaje de 30 minutos', puntos: 10, activa: true, ofrece_id: 1, emoji: '💆' },
     ],
-    canjes: [{ id: 1, recompensa_id: 1, perfil_id: 2, puntos: 30, creado_en: hace(4) }],
+    canjes: [
+      { id: 3, recompensa_id: 4, perfil_id: 2, puntos: 10, creado_en: hace(0.3), estado: 'pendiente' as const },
+      { id: 2, recompensa_id: 1, perfil_id: 1, puntos: 30, creado_en: hace(2), estado: 'pendiente' as const },
+      { id: 1, recompensa_id: 1, perfil_id: 2, puntos: 30, creado_en: hace(4), estado: 'entregado' as const, resuelto_en: hace(3) },
+    ],
     premios: true,
     descripciones: true,
     conAjustes: true,
     compartidas: true,
+    tienda: true,
+    articulos: [
+      ...([['romantica', 'Romántica'], ['elegante', 'Elegante'], ['gala', 'Gala'], ['fiesta', 'Fiesta'], ['ruta', 'Ruta'], ['cordillera', 'Cordillera']] as const)
+        .map(([id, nombre], i) => ({ id, nombre, ranura: 'formato' as const, precio: 0, activo: true, orden: i + 1 })),
+      { id: 'galan', nombre: 'Galán', detalle: 'Con rosa y corbata', ranura: 'personaje' as const, precio: 0, activo: true, orden: 1 },
+      { id: 'excursionista', nombre: 'Excursionista', detalle: 'Mochila y bastones', ranura: 'personaje' as const, precio: 0, activo: true, orden: 2 },
+      { id: 'guerrero', nombre: 'Guerrero', detalle: 'Espada y escudo', ranura: 'luchador' as const, precio: 0, activo: true, orden: 1 },
+      { id: 'druida', nombre: 'Druida', detalle: 'Báculo y corona de hojas', ranura: 'luchador' as const, precio: 0, activo: true, orden: 2 },
+      {
+        id: 'noche-estrellada-demo', nombre: 'Noche estrellada', detalle: 'Para una salida de noche', ranura: 'formato' as const, precio: 5, activo: true, orden: 100,
+        estilo: { fondo: '#0b1a3a', fondo2: '#3b2366', texto: '#eef1ff', acento: '#9fd3ff', tipografia: 'clasica' as const, encabezado: 'Bajo las estrellas', aceptar: 'Ahí estaré ✨', emoji: '🌙', personaje: 'galan' },
+      },
+      {
+        id: 'playa-demo', nombre: 'Playa', detalle: 'Escapada a la costa', ranura: 'formato' as const, precio: 20, activo: true, orden: 101,
+        estilo: { fondo: '#ffd59e', fondo2: '#3fb7c9', texto: '#173a40', acento: '#e0603a', tipografia: 'aventura' as const, encabezado: 'Nos vamos a la playa', aceptar: '¡Al agua! 🌊', emoji: '🏖️', personaje: null },
+      },
+    ],
+    compras: [{ perfil_id: 1, articulo: 'noche-estrellada-demo', puntos: 5, comprado_en: hace(1) }],
+    equipados: [],
     ajustes: [
       { id: 3, perfil_id: 2, tipo: 'suma' as const, puntos: 5, motivo: 'Llevé el auto a la revisión técnica', estado: 'pendiente' as const, resuelto_por: null, creado_en: hace(0.05), resuelto_en: null },
       { id: 2, perfil_id: 1, tipo: 'resta' as const, puntos: 2, motivo: 'Marqué la loza sin hacerla', estado: 'aplicada' as const, resuelto_por: null, creado_en: hace(1), resuelto_en: null },

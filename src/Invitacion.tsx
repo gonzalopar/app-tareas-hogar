@@ -12,13 +12,13 @@ import '@fontsource/oswald/latin-700.css'
 import '@fontsource/space-mono/latin-400.css'
 import '@fontsource/space-mono/latin-700.css'
 import './Invitacion.css'
-import galan from './assets/galan.webp'
-import excursionista from './assets/excursionista.webp'
 import { Icono } from './Icono.tsx'
+import { imagenDe, urlTienda, usePosee, useTienda, useVitrina, varsPlantilla } from './tiendaArte.ts'
+import { FORMATOS_INCLUIDOS, personajeDeInvitacion } from './lib/tienda.ts'
 import { ZONA } from './lib/semana.ts'
 import { diaLocal, instanteDe, partesDe } from './lib/pololeo.ts'
 import {
-  ETIQUETA_ESTADO, FORMATOS, cuando, diasPara, formato, textoCuenta,
+  ETIQUETA_ESTADO, FORMATOS, cuando, diasPara, formato, infoDe, textoCuenta,
   type Formato, type Invitacion, type Respuesta,
 } from './lib/invitacion.ts'
 
@@ -92,20 +92,18 @@ function Montanas() {
   )
 }
 
-/** Personaje asomado sobre la invitación abierta, según el formato. */
-const PERSONAJE: Partial<Record<Formato, { src: string; ancho: number; alto: number }>> = {
-  romantica: { src: galan, ancho: 740, alto: 535 },
-  elegante: { src: galan, ancho: 740, alto: 535 },
-  ruta: { src: excursionista, ancho: 740, alto: 562 },
-  cordillera: { src: excursionista, ancho: 740, alto: 562 },
-}
 
 const ADORNO: Partial<Record<Formato, ReactNode>> = { elegante: <div className="iv-adorno">❦</div>, ruta: <div className="iv-adorno">▲</div> }
 
 /** La invitación con el diseño de su formato. */
 export function DisenoInvitacion({ inv, de, cerrar }: { inv: Invitacion; de: string; cerrar?: () => void }) {
-  const f = formato(inv.formato)
+  const f = infoDe(inv)
   const { dia, hora } = fechaInvitacion(inv)
+  const { articulos } = useTienda()
+  // Personaje asomado: el elegido al invitar o, si no eligió, el del diseño.
+  const pid = personajeDeInvitacion(inv.formato, inv.personaje, inv.plantilla?.estilo.personaje)
+  const personaje = pid ? imagenDe(pid, articulos) : undefined
+  const p = inv.plantilla
   const cuerpo = (
     <>
       <div className="iv-dia">{dia}</div>
@@ -116,13 +114,13 @@ export function DisenoInvitacion({ inv, de, cerrar }: { inv: Invitacion; de: str
     </>
   )
   return (
-    <div className={`iv iv-${f.id}${PERSONAJE[f.id] ? ' con-personaje' : ''}`}>
+    <div className={`iv iv-${f.id}${p ? ` tipo-${p.estilo.tipografia}` : ''}${personaje ? ' con-personaje' : ''}`} style={p ? varsPlantilla(p.estilo, p.imagen) : undefined}>
       {f.id === 'gala' && <><Rayos /><Rayos abajo /></>}
       {f.id === 'ruta' && <Topografia />}
       {f.id === 'cordillera' && <Cordillera />}
       {cerrar && <button className="iv-cerrar" aria-label="Cerrar" onClick={cerrar}><Icono n="cerrar" /></button>}
       <div className="iv-contenido">
-        {ADORNO[f.id]}
+        {f.id !== 'plantilla' && ADORNO[f.id]}
         <div className="iv-encabezado">{f.encabezado}</div>
         <div className="iv-titulo">{inv.titulo}</div>
         {f.id === 'cordillera'
@@ -136,10 +134,11 @@ export function DisenoInvitacion({ inv, de, cerrar }: { inv: Invitacion; de: str
 /* ---------- Tarjeta en el chat ---------- */
 
 export function TarjetaInvitacion({ inv, mio, ahora, abrir }: { inv: Invitacion; mio: boolean; ahora: Date; abrir: () => void }) {
-  const f = formato(inv.formato)
+  const f = infoDe(inv)
+  const p = inv.plantilla
   const pasada = diasPara(inv.inicio, ahora) < 0
   return (
-    <button className={`iv-tarjeta iv-t-${f.id}`} onClick={abrir}>
+    <button className={`iv-tarjeta iv-t-${f.id}${p ? ` tipo-${p.estilo.tipografia}` : ''}`} style={p ? varsPlantilla(p.estilo, p.imagen) : undefined} onClick={abrir}>
       <span className="iv-sobre"><span className="iv-sello">{f.emoji}</span></span>
       <span className="iv-t-cuerpo">
         <span className="iv-t-etiqueta">{mio ? 'Invitación enviada' : 'Te invitaron'}</span>
@@ -163,7 +162,10 @@ export function VistaInvitacion({ inv, mio, de, otro, ahora, cerrar, responder }
   inv: Invitacion; mio: boolean; de: string; otro: string; ahora: Date; cerrar: () => void
   responder: (r: Respuesta) => Promise<string | null>
 }) {
-  const f = formato(inv.formato)
+  const f = infoDe(inv)
+  const { articulos } = useTienda()
+  const pid = personajeDeInvitacion(inv.formato, inv.personaje, inv.plantilla?.estilo.personaje)
+  const personaje = pid ? imagenDe(pid, articulos) : undefined
   const [noPuedo, setNoPuedo] = useState(false)
   const [ocupado, setOcupado] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -216,9 +218,9 @@ export function VistaInvitacion({ inv, mio, de, otro, ahora, cerrar, responder }
   return (
     <div className="iv-velo" onClick={cerrar} role="dialog" aria-label={inv.titulo}>
       <div className="iv-marco" onClick={e => e.stopPropagation()}>
-        {PERSONAJE[f.id] && <img className="iv-personaje" src={PERSONAJE[f.id]!.src} alt="" width={PERSONAJE[f.id]!.ancho} height={PERSONAJE[f.id]!.alto} />}
+        {personaje && <img className="iv-personaje" src={personaje} alt="" />}
         <DisenoInvitacion inv={inv} de={de} cerrar={cerrar} />
-        <div className={`iv-acciones iv-a-${f.id}`}>
+        <div className={`iv-acciones iv-a-${f.id}${inv.plantilla ? ` tipo-${inv.plantilla.estilo.tipografia}` : ''}`} style={inv.plantilla ? varsPlantilla(inv.plantilla.estilo, null) : undefined}>
           {noPuedo ? <FormNoPuedo inv={inv} ocupado={ocupado} volver={() => setNoPuedo(false)} hacer={r => void hacer(r)} /> : acciones}
           {error && <p className="error">{error}</p>}
         </div>
@@ -252,18 +254,64 @@ function FormNoPuedo({ inv, ocupado, volver, hacer }: { inv: Invitacion; ocupado
 
 /* ---------- Selector de formato (en las hojas de invitar) ---------- */
 
-export function ElegirFormato({ valor, cambiar }: { valor: Formato; cambiar: (f: Formato) => void }) {
+/** Diseño elegido al invitar: id de un formato incluido o de un diseño de la tienda. */
+export function ElegirFormato({ valor, cambiar }: { valor: string; cambiar: (f: string) => void }) {
+  const posee = usePosee()
+  const tienda = useVitrina('formato').filter(a => !FORMATOS_INCLUIDOS.includes(a.id) && a.estilo)
+  const elegido = tienda.find(a => a.id === valor)
   return (
     <div className="campo">
       <span>Formato</span>
       <div className="iv-formatos">
-        {FORMATOS.map(f => (
-          <button type="button" key={f.id} className={`iv-mini iv-${f.id}${valor === f.id ? ' sel' : ''}`} onClick={() => cambiar(f.id)} aria-pressed={valor === f.id}>
-            <span className="iv-mini-nombre">{f.emoji} {f.nombre}</span>
+        {FORMATOS.map(f => {
+          const libre = posee(f.id)
+          return (
+            <button type="button" key={f.id} className={`iv-mini iv-${f.id}${valor === f.id ? ' sel' : ''}${libre ? '' : ' bloqueado'}`}
+              onClick={() => cambiar(f.id)} aria-pressed={valor === f.id} disabled={!libre} title={libre ? undefined : 'Se compra en la Tienda'}>
+              <span className="iv-mini-nombre">{libre ? f.emoji : '🔒'} {f.nombre}</span>
+            </button>
+          )
+        })}
+        {tienda.map(a => {
+          const libre = posee(a.id)
+          const e = a.estilo!
+          return (
+            <button type="button" key={a.id} className={`iv-mini iv-plantilla tipo-${e.tipografia}${valor === a.id ? ' sel' : ''}${libre ? '' : ' bloqueado'}`}
+              style={varsPlantilla(e, a.imagen ? urlTienda(a.imagen) : null)}
+              onClick={() => cambiar(a.id)} aria-pressed={valor === a.id} disabled={!libre} title={libre ? undefined : `Se compra en la Tienda (${a.precio} pts)`}>
+              <span className="iv-mini-nombre">{libre ? e.emoji : '🔒'} {a.nombre}</span>
+            </button>
+          )
+        })}
+      </div>
+      <span className="iv-para">{elegido ? (elegido.detalle ?? '') : formato(valor).para}</span>
+    </div>
+  )
+}
+
+/** Personaje asomado: undefined = el que corresponde al diseño, null = ninguno, o uno de los que tiene. */
+export function ElegirPersonaje({ formato: f, valor, cambiar }: { formato: string; valor: string | null | undefined; cambiar: (p: string | null | undefined) => void }) {
+  const posee = usePosee()
+  const personajes = useVitrina('personaje')
+  const propios = personajes.filter(p => posee(p.id))
+  const disenos = useVitrina('formato')
+  const automatico = personajeDeInvitacion(f, undefined, disenos.find(d => d.id === f)?.estilo?.personaje)
+  const nombre = (id: string) => personajes.find(p => p.id === id)?.nombre ?? id
+  const opciones: { id: string | null | undefined; nombre: string }[] = [
+    { id: undefined, nombre: `Según diseño (${automatico ? nombre(automatico) : 'ninguno'})` },
+    { id: null, nombre: 'Ninguno' },
+    ...propios.map(p => ({ id: p.id, nombre: p.nombre })),
+  ]
+  return (
+    <div className="campo">
+      <span>Personaje</span>
+      <div className="chips envolver">
+        {opciones.map(o => (
+          <button type="button" key={String(o.id)} className={`chip${valor === o.id ? ' sel' : ''}`} onClick={() => cambiar(o.id)} aria-pressed={valor === o.id}>
+            {valor === o.id && <Icono n="check" />}{o.nombre}
           </button>
         ))}
       </div>
-      <span className="iv-para">{formato(valor).para}</span>
     </div>
   )
 }
