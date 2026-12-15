@@ -1,14 +1,15 @@
 // Agente del PC: recibe las órdenes de la pestaña Control (tabla `comandos` en Supabase)
 // y las ejecuta en este PC Windows o en las TVs LG de la misma red.
 // No abre puertos: solo hace conexiones salientes a Supabase y, en la red local, a las TVs.
-import { spawn } from 'node:child_process'
+import { execFile, spawn } from 'node:child_process'
+import { createSocket } from 'node:dgram'
 import { mkdirSync } from 'node:fs'
 import { hostname } from 'node:os'
 import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 import { createClient } from '@supabase/supabase-js'
 import LGTV from 'lgtv2'
-import { argumentosClaude, buscarApp, comandoPc, leerSalidaClaude, motivoRechazo } from './acciones.mjs'
+import { argumentosClaude, buscarApp, comandoPc, ipDeMac, leerSalidaClaude, motivoRechazo } from './acciones.mjs'
 
 const VERSION = '1.1.0'
 const AQUI = path.dirname(fileURLToPath(import.meta.url))
@@ -45,40 +46,82 @@ const sb = createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: fa
 }
 
 // ---------- TVs ----------
+const espera = ms => new Promise(r => setTimeout(r, ms))
+
+/**
+ * Busca en la red local la IP de un equipo por su MAC: manda un datagrama vacío a cada IP de la red /24
+ * (eso llena la tabla ARP de Windows) y luego lee `arp -a`. No necesita permisos de administrador.
+ */
+async function buscarIpPorMac(mac, ipConocida) {
+  if (process.platform !== 'win32') return null
+  const red = String(ipConocida).split('.').slice(0, 3).join('.')
+  const s = createSocket('udp4')
+  try {
+    for (let i = 1; i < 255; i++) s.send(Buffer.alloc(1), 9, `${red}.${i}`, () => {})
+    await espera(2500)
+  } finally { s.close() }
+  const salida = await new Promise(ok => execFile('arp', ['-a'], { windowsHide: true }, (e, out) => ok(e ? '' : out)))
+  return ipDeMac(salida, mac)
+}
+
 /** Una conexión por televisor LG webOS. Cada uno guarda su autorización en su propio archivo. */
 function crearTv(id, ip, mac, nombre) {
   const estado = { nombre, conectada: false, encendida: undefined, apps: [], volumen: undefined, silenciada: undefined, error: undefined }
   const etiqueta = id === 'tv' ? 'TV' : 'TV 2'
-  const lgtv = new LGTV({ host: ip, mac, keyFile: path.join(AQUI, id === 'tv' ? 'clave-tv' : `clave-${id}`), reconnect: 10_000, timeout: 10_000 })
+  let lgtv = null
+  let ipActual = ip
   let ultimoError = ''
   let socketBotones = null
-  lgtv.on('prompt', () => log(`${etiqueta}: acepta la solicitud de conexión que apareció en la pantalla.`))
-  lgtv.on('error', e => {
-    estado.error = e.message
-    if (e.message !== ultimoError) log(`${etiqueta}:`, e.message) // sin repetir el mismo error en cada reintento
-    ultimoError = e.message
-  })
-  lgtv.on('close', () => { if (estado.conectada) log(`${etiqueta}: desconectada.`); estado.conectada = false; socketBotones = null; void latir() })
-  lgtv.on('connect', async () => {
-    log(`${etiqueta}: conectada.`)
-    ultimoError = ''
-    Object.assign(estado, { conectada: true, error: undefined })
-    try {
-      const r = await lgtv.request('ssap://com.webos.applicationManager/listLaunchPoints')
-      estado.apps = (r.launchPoints ?? []).map(a => ({ id: a.id, titulo: a.title })).sort((a, b) => a.titulo.localeCompare(b.titulo))
-    } catch (e) { log(`${etiqueta}: no pude leer las apps:`, e.message) }
-    lgtv.subscribe('ssap://audio/getVolume', (err, r) => {
-      if (err) return
-      estado.volumen = r.volume; estado.silenciada = r.muted
+  const archivoClave = path.join(AQUI, id === 'tv' ? 'clave-tv' : `clave-${id}`)
+
+  function conectar(host) {
+    const t = new LGTV({ host, mac, keyFile: archivoClave, reconnect: 10_000, timeout: 10_000 })
+    t.on('prompt', () => log(`${etiqueta}: acepta la solicitud de conexión que apareció en la pantalla.`))
+    t.on('error', e => {
+      if (t !== lgtv) return
+      estado.error = e.message
+      if (e.message !== ultimoError) log(`${etiqueta}:`, e.message) // sin repetir el mismo error en cada reintento
+      ultimoError = e.message
+    })
+    t.on('close', () => { if (t !== lgtv) return; if (estado.conectada) log(`${etiqueta}: desconectada.`); estado.conectada = false; socketBotones = null; void latir() })
+    t.on('connect', async () => {
+      if (t !== lgtv) return
+      log(`${etiqueta}: conectada en ${host}.`)
+      ultimoError = ''
+      Object.assign(estado, { conectada: true, error: undefined })
+      try {
+        const r = await t.request('ssap://com.webos.applicationManager/listLaunchPoints')
+        estado.apps = (r.launchPoints ?? []).map(a => ({ id: a.id, titulo: a.title })).sort((a, b) => a.titulo.localeCompare(b.titulo))
+      } catch (e) { log(`${etiqueta}: no pude leer las apps:`, e.message) }
+      t.subscribe('ssap://audio/getVolume', (err, r) => {
+        if (err) return
+        estado.volumen = r.volume; estado.silenciada = r.muted
+        void latir()
+      })
+      t.subscribePowerState((err, r) => {
+        if (err) return
+        estado.encendida = r.state === 'on'
+        void latir()
+      })
       void latir()
     })
-    lgtv.subscribePowerState((err, r) => {
-      if (err) return
-      estado.encendida = r.state === 'on'
-      void latir()
-    })
-    void latir()
-  })
+    lgtv = t
+  }
+  conectar(ip)
+
+  // Si el router le dio otra IP, se la busca por su MAC (cada minuto mientras no conecte).
+  if (mac) {
+    setInterval(async () => {
+      if (estado.conectada) return
+      const nueva = await buscarIpPorMac(mac, ipActual)
+      if (!nueva || nueva === ipActual) return
+      log(`${etiqueta}: cambió de IP, de ${ipActual} a ${nueva}. Reconectando. Conviene reservarla en el router o actualizar el .env.`)
+      ipActual = nueva
+      const vieja = lgtv
+      conectar(nueva)
+      vieja.disconnect()
+    }, 60_000)
+  }
 
   async function boton(nombreBoton) {
     if (!socketBotones) socketBotones = await lgtv.getSocket('ssap://com.webos.service.networkinput/getPointerInputSocket')
@@ -120,8 +163,6 @@ function crearTv(id, ip, mac, nombre) {
 
   return { estado, ejecutar }
 }
-
-const espera = ms => new Promise(r => setTimeout(r, ms))
 
 /** Televisores configurados en el .env: TV_IP (y TV_MAC, TV_NOMBRE) y TV2_IP (TV2_MAC, TV2_NOMBRE). */
 const tvs = {}

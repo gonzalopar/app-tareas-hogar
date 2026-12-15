@@ -56,6 +56,23 @@ export function comandoPc(accion, params = {}) {
   }
 }
 
+/** Normaliza una MAC a "b0:37:95:4c:1f:30" (acepta guiones, dos puntos y mayúsculas). */
+export const normalizarMac = mac => String(mac ?? '').toLowerCase().replace(/-/g, ':').trim()
+
+/**
+ * IP de un equipo según la salida de `arp -a` (Windows: "  192.168.0.11   b0-37-95-4c-1f-30   dinámico").
+ * Sirve para encontrar una TV que cambió de IP porque el router le asignó otra.
+ */
+export function ipDeMac(salidaArp, mac) {
+  const buscada = normalizarMac(mac)
+  if (!buscada) return null
+  for (const linea of String(salidaArp).split(/\r?\n/)) {
+    const m = linea.match(/(\d{1,3}(?:\.\d{1,3}){3})\s+([0-9a-f]{2}(?:[-:][0-9a-f]{2}){5})/i)
+    if (m && normalizarMac(m[2]) === buscada) return m[1]
+  }
+  return null
+}
+
 /** Busca una app instalada en la TV por id exacto o por nombre ("netflix" → Netflix). */
 export function buscarApp(apps, app) {
   const q = String(app).toLowerCase()

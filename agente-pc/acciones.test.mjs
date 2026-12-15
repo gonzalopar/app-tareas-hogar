@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { argumentosClaude, buscarApp, comandoPc, leerSalidaClaude, motivoRechazo } from './acciones.mjs'
+import { argumentosClaude, buscarApp, comandoPc, ipDeMac, leerSalidaClaude, motivoRechazo } from './acciones.mjs'
 
 test('rechaza acciones y parámetros fuera de la lista', () => {
   assert.equal(motivoRechazo({ dispositivo: 'tv', accion: 'apagar' }), null)
@@ -60,4 +60,18 @@ test('claude -p usa la sesión iniciada (sin --bare) y no pide permisos', () => 
   assert.match(prompt, /"tv": televisor LG webOS del living.*YouTube/)
   assert.match(prompt, /"tv2": televisor LG webOS del dormitorio.*Netflix/)
   assert.ok(JSON.parse(a[a.indexOf('--json-schema') + 1]).properties.ordenes)
+})
+
+test('encuentra la IP de una TV por su MAC en la tabla ARP de Windows', () => {
+  const arp = `
+Interfaz: 192.168.0.3 --- 0x7
+  Dirección de Internet          Dirección física      Tipo
+  192.168.0.1           50-a5-dc-dc-12-f3     dinámico
+  192.168.0.4           d8-74-ef-98-4d-96     dinámico
+  192.168.0.12          b0-37-95-4c-1f-30     dinámico
+  192.168.0.255         ff-ff-ff-ff-ff-ff     estático`
+  assert.equal(ipDeMac(arp, 'B0:37:95:4C:1F:30'), '192.168.0.12')
+  assert.equal(ipDeMac(arp, 'd8-74-ef-98-4d-96'), '192.168.0.4')
+  assert.equal(ipDeMac(arp, '00:11:22:33:44:55'), null)
+  assert.equal(ipDeMac(arp, undefined), null)
 })
