@@ -3,8 +3,10 @@
 
 export const BOTONES_TV = ['UP', 'DOWN', 'LEFT', 'RIGHT', 'ENTER', 'BACK', 'HOME', 'PLAY', 'PAUSE', 'EXIT']
 export const TECLAS_PC = ['play_pausa', 'siguiente', 'anterior']
+const ACCIONES_TV = ['encender', 'apagar', 'volumen_subir', 'volumen_bajar', 'volumen', 'silenciar', 'tecla', 'abrir_app', 'youtube', 'mensaje']
 export const ACCIONES = {
-  tv: ['encender', 'apagar', 'volumen_subir', 'volumen_bajar', 'volumen', 'silenciar', 'tecla', 'abrir_app', 'youtube', 'mensaje'],
+  tv: ACCIONES_TV,
+  tv2: ACCIONES_TV,
   pc: ['abrir_url', 'youtube', 'volumen_subir', 'volumen_bajar', 'silenciar', 'multimedia', 'bloquear', 'suspender', 'apagar', 'cancelar_apagado', 'interpretar'],
 }
 /** Acciones del PC que, pedidas por voz, no se ejecutan sin un toque de confirmación en la app. */
@@ -54,6 +56,37 @@ export function comandoPc(accion, params = {}) {
   }
 }
 
+/** Normaliza una MAC a "b0:37:95:4c:1f:30" (acepta guiones, dos puntos y mayúsculas). */
+export const normalizarMac = mac => String(mac ?? '').toLowerCase().replace(/-/g, ':').trim()
+
+/**
+ * IP de un equipo según la salida de `arp -a` (Windows: "  192.168.0.11   b0-37-95-4c-1f-30   dinámico").
+ * Sirve para encontrar una TV que cambió de IP porque el router le asignó otra.
+ */
+export function ipDeMac(salidaArp, mac) {
+  const buscada = normalizarMac(mac)
+  if (!buscada) return null
+  for (const linea of String(salidaArp).split(/\r?\n/)) {
+    const m = linea.match(/(\d{1,3}(?:\.\d{1,3}){3})\s+([0-9a-f]{2}(?:[-:][0-9a-f]{2}){5})/i)
+    if (m && normalizarMac(m[2]) === buscada) return m[1]
+  }
+  return null
+}
+
+/**
+ * Apps comunes de webOS con su id, para TVs que no dejan leer la lista de apps (responden
+ * "401 insufficient permissions" a listLaunchPoints). Abrirlas por id funciona igual.
+ */
+export const APPS_CONOCIDAS = [
+  { id: 'youtube.leanback.v4', titulo: 'YouTube' },
+  { id: 'netflix', titulo: 'Netflix' },
+  { id: 'com.disney.disneyplus-prod', titulo: 'Disney+' },
+  { id: 'amazon', titulo: 'Prime Video' },
+  { id: 'com.hbo.hbomax', titulo: 'Max' },
+  { id: 'spotify-beehive', titulo: 'Spotify' },
+  { id: 'com.webos.app.browser', titulo: 'Navegador' },
+]
+
 /** Busca una app instalada en la TV por id exacto o por nombre ("netflix" → Netflix). */
 export function buscarApp(apps, app) {
   const q = String(app).toLowerCase()
@@ -62,15 +95,18 @@ export function buscarApp(apps, app) {
 
 // ---------- Voz: Claude Code (claude -p) con la suscripción iniciada en este PC ----------
 
-const ACCIONES_VOZ = { tv: ACCIONES.tv, pc: ACCIONES.pc.filter(a => a !== 'interpretar') }
+const ACCIONES_VOZ = { tv: ACCIONES.tv, tv2: ACCIONES.tv2, pc: ACCIONES.pc.filter(a => a !== 'interpretar') }
 
-/** Instrucciones para Claude Code. Solo traduce texto a órdenes; no usa herramientas. */
-export function instrucciones(apps) {
-  return `Eres el control remoto de una casa en Chile. Conviertes lo que dice la persona en órdenes para dos dispositivos:
-- "tv": televisor LG webOS. Acciones: ${ACCIONES_VOZ.tv.join(', ')}.
+/**
+ * Instrucciones para Claude Code. Solo traduce texto a órdenes; no usa herramientas.
+ * `teles`: televisores configurados, p. ej. [{ id: 'tv', nombre: 'living', apps: ['YouTube'] }, { id: 'tv2', nombre: 'dormitorio', apps: [] }].
+ */
+export function instrucciones(teles) {
+  const lista = teles.length ? teles : [{ id: 'tv', apps: [] }]
+  const lineasTv = lista.map(t => `- "${t.id}": televisor LG webOS${t.nombre ? ` del ${t.nombre}` : t.id === 'tv2' ? ' (la segunda TV)' : ' (la TV principal)'}. Acciones: ${ACCIONES_VOZ.tv.join(', ')}. Apps instaladas: ${t.apps?.length ? t.apps.join(', ') : '(desconocidas)'}.`)
+  return `Eres el control remoto de una casa en Chile. Conviertes lo que dice la persona en órdenes para estos dispositivos:
+${lineasTv.join('\n')}
 - "pc": computador Windows. Acciones: ${ACCIONES_VOZ.pc.join(', ')}.
-
-Apps instaladas en la TV: ${apps.length ? apps.join(', ') : '(desconocidas)'}.
 
 Parámetros (usa null en los que no apliquen):
 - youtube: "consulta" con lo que hay que buscar en YouTube (por ejemplo "Mon Laferte karaoke"). El sistema busca y elige el primer video.
@@ -83,7 +119,7 @@ Parámetros (usa null en los que no apliquen):
 - mensaje (tv): "texto" corto que aparece en pantalla.
 
 Reglas:
-- "tele", "televisor", "la TV" o no decir dispositivo para videos y apps → tv. "compu", "computador", "PC", "notebook" → pc.
+- "tele", "televisor", "la TV" o no decir dispositivo para videos y apps → ${lista[0].id}. Si nombran la otra TV (por su lugar o "la otra tele", "la TV 2"), usa ${lista.length > 1 ? lista[1].id : 'tv2'}. "compu", "computador", "PC", "notebook" → pc.
 - Si piden algo que no está en la lista, no inventes acciones: deja "ordenes" vacío y explica en "respuesta" qué sí puedes hacer.
 - No uses herramientas ni leas archivos: responde solo con el JSON pedido.
 - "respuesta": una frase corta en español de Chile que diga lo que vas a hacer.`
@@ -104,7 +140,7 @@ export const ESQUEMA_VOZ = {
         additionalProperties: false,
         required: ['dispositivo', 'accion', 'params'],
         properties: {
-          dispositivo: { type: 'string', enum: ['tv', 'pc'] },
+          dispositivo: { type: 'string', enum: ['tv', 'tv2', 'pc'] },
           accion: { type: 'string', enum: [...new Set([...ACCIONES_VOZ.tv, ...ACCIONES_VOZ.pc])] },
           params: {
             type: 'object',
@@ -119,12 +155,12 @@ export const ESQUEMA_VOZ = {
 }
 
 /** Argumentos de `claude -p`. Sin --bare, porque --bare no usa la sesión de la suscripción. */
-export function argumentosClaude(apps, modelo) {
+export function argumentosClaude(teles, modelo) {
   return [
     '-p',
     '--output-format', 'json',
     '--json-schema', JSON.stringify(ESQUEMA_VOZ),
-    '--append-system-prompt', instrucciones(apps),
+    '--append-system-prompt', instrucciones(teles),
     '--permission-mode', 'dontAsk',
     '--permission-prompts', 'none',
     ...(modelo ? ['--model', modelo] : []),
