@@ -1,17 +1,21 @@
 // Tienda de skins: vitrina por ranura, compra validada en la base, luchador equipado y
 // el editor para agregar o cambiar skins desde la app (sin tocar código).
-import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import { supabase } from './lib/supabase.ts'
 import { avisarCambio, type Datos, type Perfil } from './lib/datos.ts'
 import {
-  ESTILO_INICIAL, FORMATOS_INCLUIDOS, RANURAS, TIPOGRAFIAS, idNuevo, luchadorDe, normalizarEstilo, tiene, vitrina,
-  type Articulo, type EstiloFormato, type Ranura,
+  ESTILO_INICIAL, FORMATOS_INCLUIDOS, NOMBRE_RAREZA, RANURAS, TIPOGRAFIAS, idNuevo, luchadorDe, normalizarEstilo, rarezaDe, tiene, vitrina,
+  type Articulo, type EstiloFormato, type Ranura, type Rareza,
 } from './lib/tienda.ts'
 import type { Invitacion } from './lib/invitacion.ts'
 import { imagenDe, spriteLuchador, urlTienda, varsPlantilla } from './tiendaArte.ts'
 import { DisenoInvitacion } from './Invitacion.tsx'
 import { Campo, HojaInferior } from './Hoja.tsx'
 import { Icono } from './Icono.tsx'
+import '@fontsource/press-start-2p/latin-400.css'
+import '@fontsource/silkscreen/latin-400.css'
+import '@fontsource/silkscreen/latin-700.css'
+import './Tienda.css'
 
 function Vista({ a, articulos }: { a: Articulo; articulos: Articulo[] }) {
   if (a.ranura === 'formato') {
@@ -27,21 +31,51 @@ function Vista({ a, articulos }: { a: Articulo; articulos: Articulo[] }) {
   return <span className={`vista-articulo${a.ranura === 'luchador' ? ' pixel' : ''}`}>{src && <img src={src} alt="" />}</span>
 }
 
+/** Moneda en pixel art (precio y saldo). */
+export function Moneda() { return <span className="tp-moneda" aria-hidden="true" /> }
+
+/** Casilla de un estante: marco según rareza, arte, nombre y pie (precio o estado). */
+export function ItemPixel({ rareza, arte, nombre, pie, abrir }: { rareza: Rareza; arte: ReactNode; nombre: string; pie: ReactNode; abrir: () => void }) {
+  return (
+    <button className={`tp-item r-${rareza}`} onClick={abrir}>
+      <span className="tp-rareza">{NOMBRE_RAREZA[rareza]}</span>
+      <span className="tp-arte">{arte}</span>
+      <span className="tp-nombre">{nombre}</span>
+      <span className="tp-pie">{pie}</span>
+    </button>
+  )
+}
+
+/** Un estante con título, casillas en filas de tres y la tabla de madera abajo. */
+export function Repisa({ titulo, children, accion }: { titulo: string; children: ReactNode; accion?: ReactNode }) {
+  return (
+    <section className="tp-repisa">
+      <h3 className="tp-titulo">▸ {titulo}</h3>
+      <div className="tp-fila">{children}</div>
+      {accion}
+      <div className="tp-tabla" />
+    </section>
+  )
+}
+
+export function Precio({ puntos }: { puntos: number }) { return <><Moneda />{puntos}</> }
+
+/** Estantes de skins (diseños, personajes y luchadores) con su ficha de compra. */
 export function Cosmeticos({ datos, perfil, saldo }: { datos: Datos; perfil: Perfil; saldo: number }) {
-  const [comprar, setComprar] = useState<Articulo | null>(null)
+  const [ficha, setFicha] = useState<Articulo | null>(null)
   const [editar, setEditar] = useState<Articulo | 'nuevo' | null>(null)
   const [ocupado, setOcupado] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  if (!datos.tienda) return <div className="vacio"><Icono n="regalo" /><p>Falta activar la tienda en la base de datos (migración 018).</p></div>
+  if (!datos.tienda) return <p className="tp-vacio">Falta activar las skins en la base de datos (migración 018).</p>
   const luchador = luchadorDe(perfil.id, datos.equipados, datos.articulos, datos.compras)
+  const posee = (id: string) => tiene(perfil.id, id, datos.articulos, datos.compras)
 
-  const confirmar = async () => {
-    if (!comprar) return
+  const comprar = async (a: Articulo) => {
     setOcupado(true)
-    const { error } = await supabase.rpc('comprar_articulo', { p_perfil: perfil.id, p_articulo: comprar.id })
+    const { error } = await supabase.rpc('comprar_articulo', { p_perfil: perfil.id, p_articulo: a.id })
     setOcupado(false)
-    setComprar(null)
     setError(error?.message ?? null)
+    if (!error) setFicha(null)
     avisarCambio()
   }
   const equipar = async (id: string) => {
@@ -50,62 +84,60 @@ export function Cosmeticos({ datos, perfil, saldo }: { datos: Datos; perfil: Per
     avisarCambio()
   }
   // Los retirados de la venta se ven aparte para poder volver a ponerlos.
-  const retirados = datos.articulos.filter(a => !a.activo && !tiene(perfil.id, a.id, datos.articulos, datos.compras))
+  const retirados = datos.articulos.filter(a => !a.activo && !posee(a.id))
+  const pie = (a: Articulo) => {
+    if (a.ranura === 'luchador' && luchador === a.id) return <span className="tp-ok">En uso</span>
+    if (posee(a.id)) return <span className="tp-ok">Tienes</span>
+    return <Precio puntos={a.precio} />
+  }
 
   return (
     <>
-      <button className="boton tonal ancho" onClick={() => setEditar('nuevo')}><Icono n="mas" /> Agregar skin</button>
       {RANURAS.map(r => {
         const items = vitrina(r.id, datos.articulos, perfil.id, datos.compras)
         if (items.length === 0) return null
         return (
-          <section key={r.id} className="grupo">
-            <h2>{r.nombre}</h2>
-            <p className="nota izquierda">{r.detalle}</p>
-            <div className="vitrina">
-              {items.map(a => {
-                const propio = tiene(perfil.id, a.id, datos.articulos, datos.compras)
-                const puesto = r.id === 'luchador' && luchador === a.id
-                return (
-                  <div key={a.id} className={`articulo${propio ? ' propio' : ''}`}>
-                    <button className="articulo-editar" aria-label={`Editar ${a.nombre}`} onClick={() => setEditar(a)}><Icono n="editar" /></button>
-                    <Vista a={a} articulos={datos.articulos} />
-                    <span className="articulo-nombre">{a.nombre}</span>
-                    <span className="tarea-meta">{a.precio === 0 ? 'Incluido' : propio ? 'Comprado' : `${a.precio} pts`}{a.activo ? '' : ' · retirado'}</span>
-                    {!propio && (
-                      <button className={`boton chico ${saldo >= a.precio ? 'lleno' : 'contorno'}`} disabled={saldo < a.precio} onClick={() => setComprar(a)}>
-                        {saldo >= a.precio ? 'Comprar' : `Faltan ${a.precio - Math.max(0, saldo)}`}
-                      </button>
-                    )}
-                    {propio && r.id === 'luchador' && (
-                      <button className={`boton chico ${puesto ? 'tonal' : 'contorno'}`} disabled={puesto} onClick={() => void equipar(a.id)}>{puesto ? 'En uso' : 'Usar'}</button>
-                    )}
-                  </div>
-                )
-              })}
-            </div>
-          </section>
+          <Repisa key={r.id} titulo={r.nombre}>
+            {items.map(a => <ItemPixel key={a.id} rareza={rarezaDe(a.precio)} arte={<Vista a={a} articulos={datos.articulos} />} nombre={a.nombre} pie={pie(a)} abrir={() => setFicha(a)} />)}
+          </Repisa>
         )
       })}
+      <div className="tp-acciones">
+        <button className="tp-boton" onClick={() => setEditar('nuevo')}>＋ Agregar skin</button>
+      </div>
       {retirados.length > 0 && (
-        <section className="grupo">
-          <h2>Retirados de la venta</h2>
-          <div className="chips envolver">
-            {retirados.map(a => <button key={a.id} className="chip" onClick={() => setEditar(a)}>{a.nombre}</button>)}
-          </div>
-        </section>
+        <div className="tp-retirados">
+          <span>Retirados de la venta:</span>
+          {retirados.map(a => <button key={a.id} className="tp-chip" onClick={() => setEditar(a)}>{a.nombre}</button>)}
+        </div>
       )}
 
-      {comprar && (
-        <HojaInferior titulo="Comprar" cerrar={() => setComprar(null)}>
-          <div className="compra-vista"><Vista a={comprar} articulos={datos.articulos} /></div>
-          <p className="secundario">¿Comprar <b>{comprar.nombre}</b> por <b>{comprar.precio} pts</b>? Te quedarán {saldo - comprar.precio} pts. Queda para siempre; no se devuelve.</p>
-          <button className="boton lleno ancho" disabled={ocupado} onClick={() => void confirmar()}>Comprar</button>
-          <button className="boton texto ancho" onClick={() => setComprar(null)}>Cancelar</button>
-        </HojaInferior>
-      )}
+      {ficha && (() => {
+        const propio = posee(ficha.id)
+        const puesto = ficha.ranura === 'luchador' && luchador === ficha.id
+        const ranura = RANURAS.find(r => r.id === ficha.ranura)!
+        return (
+          <HojaInferior titulo={ficha.nombre} cerrar={() => setFicha(null)}>
+            <div className={`tp-ficha r-${rarezaDe(ficha.precio)}`}>
+              <span className="tp-rareza">{NOMBRE_RAREZA[rarezaDe(ficha.precio)]}</span>
+              <Vista a={ficha} articulos={datos.articulos} />
+            </div>
+            <p className="secundario">{ranura.corto}{ficha.detalle ? ` · ${ficha.detalle}` : ''}. {ranura.detalle}</p>
+            {!propio && (
+              <>
+                <p className="secundario">{saldo >= ficha.precio ? <>Cuesta <b>{ficha.precio} pts</b>; te quedarán {saldo - ficha.precio}. Queda para siempre y no se devuelve.</> : <>Cuesta <b>{ficha.precio} pts</b>: te faltan {ficha.precio - Math.max(0, saldo)}.</>}</p>
+                <button className="boton lleno ancho" disabled={ocupado || saldo < ficha.precio} onClick={() => void comprar(ficha)}>Comprar por {ficha.precio} pts</button>
+              </>
+            )}
+            {propio && ficha.ranura === 'luchador' && <button className="boton lleno ancho" disabled={puesto} onClick={() => void equipar(ficha.id)}>{puesto ? 'En uso en el duelo' : 'Usar en el duelo'}</button>}
+            {propio && ficha.ranura !== 'luchador' && <p className="secundario">Ya lo tienes: se elige al invitar desde el chat.</p>}
+            {error && <p className="error">{error}</p>}
+            <button className="boton texto ancho" onClick={() => { setEditar(ficha); setFicha(null) }}>Editar</button>
+          </HojaInferior>
+        )
+      })()}
       {editar && <EditorSkin a={editar === 'nuevo' ? null : editar} datos={datos} perfil={perfil} cerrar={() => setEditar(null)} />}
-      {error && <p className="error flotante" onClick={() => setError(null)}>{error}</p>}
+      {error && !ficha && <p className="error flotante" onClick={() => setError(null)}>{error}</p>}
     </>
   )
 }

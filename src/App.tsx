@@ -22,9 +22,9 @@ import { cancelarPlanInvitacion, moverPlanInvitacion } from './lib/pololeoDatos.
 import { esDueno } from './lib/pololeo.ts'
 import { usePololeo } from './lib/pololeoDatos.ts'
 import { Control, type VistaControl } from './Control.tsx'
-import { Cosmeticos } from './Tienda.tsx'
+import { Cosmeticos, ItemPixel, Moneda, Precio, Repisa } from './Tienda.tsx'
 import { ProveedorTienda, plantillaDe, spriteLuchador } from './tiendaArte.ts'
-import { canjesPendientes, entregaDe, luchadorDe } from './lib/tienda.ts'
+import { canjesPendientes, entregaDe, luchadorDe, rarezaDe } from './lib/tienda.ts'
 import './App.css'
 
 const fmtHora = new Intl.DateTimeFormat('es-CL', { timeZone: ZONA, hour: '2-digit', minute: '2-digit' })
@@ -160,7 +160,7 @@ function Hogar() {
   const [perfilId, setPerfilId] = useState<number | null>(() => Number(localStorage.getItem('perfil')) || null)
   const [pestana, setPestanaEstado] = useState<Pestana>(pestanaInicial)
   const [hoja, setHoja] = useState<Hoja>(null)
-  const [vistaTienda, setVistaTienda] = useState<VistaTienda>('premios')
+  const [vistaTienda, setVistaTienda] = useState<VistaTienda>('todo')
   const ahora = useAhora()
   const [tema, setTema] = useTema()
   const chat = useMensajes()
@@ -264,9 +264,6 @@ function Hogar() {
         {seccion === 'control' && <Control vista={pestanaVisible as VistaControl} perfil={perfil} />}
       </main>
 
-      {pestanaVisible === 'premios' && datos.premios && vistaTienda === 'premios' && (
-        <button className="fab" onClick={() => setHoja({ tipo: 'recompensa', r: null })}><Icono n="mas" /> Premio</button>
-      )}
       {pestanaVisible === 'lista' && (
         <button className="fab" onClick={() => setHoja({ tipo: 'editar', tarea: null })}><Icono n="mas" /> Nueva</button>
       )}
@@ -1344,9 +1341,10 @@ function ResumenSemanal({ datos, ahora }: { datos: Datos; ahora: Date }) {
 
 /* ---------- Premios ---------- */
 
-export type VistaTienda = 'premios' | 'skins'
+export type VistaTienda = 'todo' | 'premios' | 'skins'
 
-function Premios({ datos, perfil, ahora, vista, setVista, editar }: { datos: Datos; perfil: Perfil; ahora: Date; vista: VistaTienda; setVista: (v: VistaTienda) => void; editar: (r: Recompensa) => void }) {
+/** Tienda con estética de videojuego: local con toldo y letrero, vendedor, pestañas y estantes con marcos por rareza. */
+function Premios({ datos, perfil, ahora, vista, setVista, editar }: { datos: Datos; perfil: Perfil; ahora: Date; vista: VistaTienda; setVista: (v: VistaTienda) => void; editar: (r: Recompensa | null) => void }) {
   const [error, setError] = useState<string | null>(null)
   const [confirmar, setConfirmar] = useState<Recompensa | null>(null)
   const [rechazar, setRechazar] = useState<Canje | null>(null)
@@ -1360,13 +1358,20 @@ function Premios({ datos, perfil, ahora, vista, setVista, editar }: { datos: Dat
   const grupos = [
     { titulo: `Te ofrece ${otro.nombre}`, items: activas.filter(r => r.ofrece_id === otro.id) },
     { titulo: 'De la casa', items: activas.filter(r => !r.ofrece_id) },
-    { titulo: `Ofreces tú (los canjea ${otro.nombre})`, items: activas.filter(r => r.ofrece_id === perfil.id) },
+    { titulo: `Ofreces tú`, items: activas.filter(r => r.ofrece_id === perfil.id) },
   ]
   const { porEntregar, porRecibir } = canjesPendientes(datos.canjes, datos.recompensas, ids, perfil.id)
   const historial = datos.canjes.filter(c => c.estado !== 'pendiente').slice(0, 30)
   const recompensa = (c: Canje) => datos.recompensas.find(r => r.id === c.recompensa_id)
   const nombreDe = (c: Canje) => { const r = recompensa(c); return `${r?.emoji ? r.emoji + ' ' : ''}${r?.nombre ?? 'Premio'}` }
   const nombrePerfil = (id: number | undefined) => datos.perfiles.find(p => p.id === id)?.nombre ?? '?'
+  // El vendedor es el luchador del otro perfil.
+  const vendedor = spriteLuchador(luchadorDe(otro.id, datos.equipados, datos.articulos, datos.compras), datos.articulos)
+  const globo = porEntregar.length > 0
+    ? `¡Hola, ${perfil.nombre}! Tienes ${porEntregar.length} premio${porEntregar.length === 1 ? '' : 's'} por entregar.`
+    : porRecibir.length > 0
+      ? `Tu pedido ${nombreDe(porRecibir[0])} está en camino.`
+      : `¡Bienvenido, ${perfil.nombre}! ${otro.nombre} tiene ${saldo(movs, datos.canjes, otro.id, datos.compras)} pts.`
 
   const canjear = async (r: Recompensa) => {
     setOcupado(true)
@@ -1384,127 +1389,105 @@ function Premios({ datos, perfil, ahora, vista, setVista, editar }: { datos: Dat
 
   return (
     <>
-      <section className="hero">
-        <div className="hero-fila">
-          <div>
-            <div className="hero-etiqueta">Tus puntos para canjear</div>
-            <div className="hero-numero">{mio}</div>
-          </div>
-          <div className="hero-rival">
-            <Avatar perfil={otro} />
-            <div><div className="hero-etiqueta">{otro.nombre}</div><strong>{saldo(movs, datos.canjes, otro.id, datos.compras)}</strong></div>
-          </div>
+      <div className="tienda-pixel">
+        <div className="tp-toldo" />
+        <div className="tp-letrero"><h2>TIENDA</h2><p>Premios y skins del hogar</p></div>
+        <div className="tp-monedero"><span>Tus puntos</span><b><Moneda />{mio}</b></div>
+        <div className="tp-vendedor">
+          <img src={vendedor} alt={otro.nombre} />
+          <div className="tp-globo">{globo}</div>
         </div>
-        <div className="hero-pie">Todo lo ganado menos lo ya canjeado o comprado. Gastar no cambia los puntajes semanales.</div>
-      </section>
+        <div className="tp-pestanas" role="tablist">
+          {(['todo', 'premios', 'skins'] as const).map(v => (
+            <button key={v} role="tab" aria-selected={vista === v} className={vista === v ? 'sel' : ''} onClick={() => setVista(v)}>
+              {v === 'todo' ? 'Todo' : v === 'premios' ? `Premios${porEntregar.length ? ` (${porEntregar.length})` : ''}` : 'Skins'}
+            </button>
+          ))}
+        </div>
 
-      <div className="segmentado">
-        <button className={vista === 'premios' ? 'sel' : ''} onClick={() => setVista('premios')}>Premios{porEntregar.length > 0 && ` (${porEntregar.length})`}</button>
-        <button className={vista === 'skins' ? 'sel' : ''} onClick={() => setVista('skins')}>Skins</button>
-      </div>
-
-      {vista === 'skins' ? <Cosmeticos datos={datos} perfil={perfil} saldo={mio} /> : <>
-        {porEntregar.length > 0 && (
-          <section className="grupo">
-            <h2>Te toca entregar</h2>
-            <div className="tarjetas">
-              {porEntregar.map(c => (
-                <div key={c.id} className="solicitud">
-                  <div className="solicitud-texto">
-                    <Avatar perfil={datos.perfiles.find(p => p.id === c.perfil_id)!} />
-                    <span className="tarea-texto">
-                      <span className="tarea-nombre">{nombrePerfil(c.perfil_id)} canjeó {nombreDe(c)}</span>
-                      {recompensa(c)?.descripcion && <span className="motivo">{recompensa(c)!.descripcion}</span>}
-                      <span className="tarea-meta">{fmtCorta.format(new Date(c.creado_en))} · {c.puntos} pts</span>
+        <div className="tp-estante">
+          {vista !== 'skins' && <>
+            {porEntregar.length > 0 && (
+              <section className="tp-repisa">
+                <h3 className="tp-titulo">▸ Te toca entregar</h3>
+                {porEntregar.map(c => (
+                  <div key={c.id} className="tp-pedido aviso">
+                    <span className="tp-pedido-texto">
+                      <b>{nombrePerfil(c.perfil_id)} canjeó {nombreDe(c)}</b>
+                      {recompensa(c)?.descripcion && <span>{recompensa(c)!.descripcion}</span>}
+                      <span>{fmtCorta.format(new Date(c.creado_en))} · <Precio puntos={c.puntos} /></span>
+                    </span>
+                    <span className="tp-pedido-acciones">
+                      <button className="tp-boton chico gris" onClick={() => setRechazar(c)}>Rechazar</button>
+                      <button className="tp-boton chico" onClick={() => void resolver(c, 'entregado')}>Entregado</button>
                     </span>
                   </div>
-                  <div className="solicitud-acciones">
-                    <button className="boton texto" onClick={() => setRechazar(c)}>Rechazar</button>
-                    <button className="boton lleno chico" onClick={() => void resolver(c, 'entregado')}>Entregado</button>
+                ))}
+                <div className="tp-tabla" />
+              </section>
+            )}
+            {porRecibir.length > 0 && (
+              <section className="tp-repisa">
+                <h3 className="tp-titulo">▸ Tus pedidos</h3>
+                {porRecibir.map(c => (
+                  <div key={c.id} className="tp-pedido">
+                    <span className="tp-pedido-texto">
+                      <b>{nombreDe(c)}</b>
+                      <span>Lo entrega {nombrePerfil(entregaDe(c, datos.recompensas, ids))} · {fmtCorta.format(new Date(c.creado_en))} · −{c.puntos}</span>
+                    </span>
+                    <button className="tp-boton chico gris" onClick={() => void resolver(c, 'cancelado')}>Cancelar</button>
                   </div>
-                </div>
-              ))}
-            </div>
-          </section>
-        )}
+                ))}
+                <div className="tp-tabla" />
+              </section>
+            )}
+            {grupos.filter(g => g.items.length > 0).map(g => (
+              <Repisa key={g.titulo} titulo={g.titulo}>
+                {g.items.map(r => {
+                  const propio = r.ofrece_id === perfil.id
+                  return (
+                    <ItemPixel key={r.id} rareza={rarezaDe(r.puntos)} arte={<span className="tp-emoji">{r.emoji || '🎁'}</span>} nombre={r.nombre}
+                      pie={propio ? <span className="tp-ok">Lo ofreces</span> : <Precio puntos={r.puntos} />}
+                      abrir={() => propio ? editar(r) : setConfirmar(r)} />
+                  )
+                })}
+              </Repisa>
+            ))}
+            {activas.length === 0 && <p className="tp-vacio">Aún no hay premios. Ofrece el primero.</p>}
+            <div className="tp-acciones"><button className="tp-boton" onClick={() => editar(null)}>＋ Nuevo premio</button></div>
+          </>}
 
-        {porRecibir.length > 0 && (
-          <section className="grupo">
-            <h2>Por recibir</h2>
-            <div className="tarjetas">
-              {porRecibir.map(c => (
-                <div key={c.id} className="tarea compacta">
-                  <span className="tarea-texto">
-                    <span className="tarea-nombre">{nombreDe(c)}</span>
-                    <span className="tarea-meta">Lo entrega {nombrePerfil(entregaDe(c, datos.recompensas, ids))} · {fmtCorta.format(new Date(c.creado_en))} · −{c.puntos} pts</span>
-                  </span>
-                  <button className="boton texto chico" onClick={() => void resolver(c, 'cancelado')}>Cancelar</button>
-                </div>
-              ))}
-            </div>
-          </section>
-        )}
+          {vista !== 'premios' && <Cosmeticos datos={datos} perfil={perfil} saldo={mio} />}
 
-        {activas.length === 0 && <div className="vacio"><Icono n="regalo" /><p>Aún no hay premios. Agrega lo que ofreces con el botón “Premio”.</p></div>}
-
-        {grupos.filter(g => g.items.length > 0).map(g => (
-          <section key={g.titulo} className="grupo">
-            <h2>{g.titulo}</h2>
-            <div className="tarjetas">
-              {g.items.map(r => {
-                const propio = r.ofrece_id === perfil.id
-                const pct = Math.max(0, Math.min(100, (mio / r.puntos) * 100))
-                const alcanza = mio >= r.puntos
-                return (
-                  <div key={r.id} className="tarea premio">
-                    {r.emoji && <span className="premio-emoji" aria-hidden="true">{r.emoji}</span>}
-                    <button className="tarea-texto" onClick={() => editar(r)}>
-                      <span className="tarea-nombre">{r.nombre}</span>
-                      {r.descripcion && <span className="tarea-meta">{r.descripcion}</span>}
-                      <span className="tarea-meta">{r.puntos} pts{propio || alcanza ? '' : ` · te faltan ${r.puntos - Math.max(0, mio)}`}</span>
-                      {!propio && <span className="progreso"><span style={{ width: `${pct}%` }} /></span>}
-                    </button>
-                    {!propio && <button className={`boton chico ${alcanza ? 'lleno' : 'contorno'}`} disabled={!alcanza} onClick={() => setConfirmar(r)}>Canjear</button>}
-                  </div>
-                )
-              })}
-            </div>
-          </section>
-        ))}
-
-        {historial.length > 0 && (
-          <section className="grupo">
-            <h2>Historial</h2>
-            <div className="tarjetas">
+          {vista !== 'skins' && historial.length > 0 && (
+            <section className="tp-repisa">
+              <h3 className="tp-titulo">▸ Historial</h3>
               {historial.map(c => {
-                const p = datos.perfiles.find(x => x.id === c.perfil_id)!
                 const estado = c.estado ?? 'entregado'
                 return (
-                  <div key={c.id} className={`tarea compacta${estado === 'entregado' ? '' : ' anulado'}`}>
-                    <Avatar perfil={p} />
-                    <span className="tarea-texto">
-                      <span className="tarea-nombre">{nombreDe(c)}</span>
-                      <span className="tarea-meta">
-                        {p.nombre} · {fmtCorta.format(new Date(c.creado_en))} · {ETIQUETA_CANJE[estado]}{estado === 'entregado' ? ` · −${c.puntos} pts` : ''}
-                      </span>
-                      {c.motivo && <span className="tarea-meta">“{c.motivo}”</span>}
+                  <div key={c.id} className={`tp-pedido historial${estado === 'entregado' ? '' : ' anulado'}`}>
+                    <span className="tp-pedido-texto">
+                      <b>{nombreDe(c)}</b>
+                      <span>{nombrePerfil(c.perfil_id)} · {fmtCorta.format(new Date(c.creado_en))} · {ETIQUETA_CANJE[estado]}{estado === 'entregado' ? ` · −${c.puntos}` : ''}</span>
+                      {c.motivo && <span>“{c.motivo}”</span>}
                     </span>
                   </div>
                 )
               })}
-            </div>
-          </section>
-        )}
-      </>}
+            </section>
+          )}
+        </div>
+      </div>
 
       {confirmar && (
-        <HojaInferior titulo="Canjear premio" cerrar={() => setConfirmar(null)}>
+        <HojaInferior titulo={`${confirmar.emoji ? confirmar.emoji + ' ' : ''}${confirmar.nombre}`} cerrar={() => setConfirmar(null)}>
+          {confirmar.descripcion && <p className="secundario">{confirmar.descripcion}</p>}
           <p className="secundario">
-            ¿Canjear <b>{confirmar.nombre}</b> por <b>{confirmar.puntos} pts</b>? Te quedarán {mio - confirmar.puntos} pts.
-            {' '}Queda pendiente hasta que {confirmar.ofrece_id ? nombrePerfil(confirmar.ofrece_id) : otro.nombre} lo marque entregado; mientras tanto puedes cancelarlo y recuperar los puntos.
+            {confirmar.ofrece_id ? `Lo ofrece ${nombrePerfil(confirmar.ofrece_id)}` : `De la casa: lo entrega ${otro.nombre}`}. Cuesta <b>{confirmar.puntos} pts</b>
+            {mio >= confirmar.puntos ? `; te quedarán ${mio - confirmar.puntos}. Queda pendiente hasta que lo marquen entregado; mientras tanto puedes cancelarlo y recuperar los puntos.` : `: te faltan ${confirmar.puntos - Math.max(0, mio)}.`}
           </p>
-          <button className="boton lleno ancho" disabled={ocupado} onClick={() => void canjear(confirmar)}>Canjear</button>
-          <button className="boton texto ancho" onClick={() => setConfirmar(null)}>Cancelar</button>
+          <button className="boton lleno ancho" disabled={ocupado || mio < confirmar.puntos} onClick={() => void canjear(confirmar)}>Canjear por {confirmar.puntos} pts</button>
+          <button className="boton texto ancho" onClick={() => { editar(confirmar); setConfirmar(null) }}>Ver o editar</button>
         </HojaInferior>
       )}
       {rechazar && <RechazarCanje nombre={nombreDe(rechazar)} quien={nombrePerfil(rechazar.perfil_id)} cerrar={() => setRechazar(null)} hacer={m => void resolver(rechazar, 'rechazado', m)} />}

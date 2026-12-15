@@ -144,3 +144,13 @@ export function canjesPendientes(canjes: Canje[], recompensas: Recompensa[], per
     porRecibir: pend.filter(c => c.perfil_id === perfilId),
   }
 }
+
+/** Rareza que muestra la tienda (marco y etiqueta), según el precio. */
+export type Rareza = 'comun' | 'raro' | 'epico' | 'legendario'
+export const NOMBRE_RAREZA: Record<Rareza, string> = { comun: 'Común', raro: 'Raro', epico: 'Épico', legendario: 'Legend.' }
+export function rarezaDe(precio: number): Rareza {
+  if (precio <= 30) return 'comun'
+  if (precio <= 80) return 'raro'
+  if (precio <= 150) return 'epico'
+  return 'legendario'
+}
