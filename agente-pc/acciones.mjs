@@ -73,6 +73,20 @@ export function ipDeMac(salidaArp, mac) {
   return null
 }
 
+/**
+ * Apps comunes de webOS con su id, para TVs que no dejan leer la lista de apps (responden
+ * "401 insufficient permissions" a listLaunchPoints). Abrirlas por id funciona igual.
+ */
+export const APPS_CONOCIDAS = [
+  { id: 'youtube.leanback.v4', titulo: 'YouTube' },
+  { id: 'netflix', titulo: 'Netflix' },
+  { id: 'com.disney.disneyplus-prod', titulo: 'Disney+' },
+  { id: 'amazon', titulo: 'Prime Video' },
+  { id: 'com.hbo.hbomax', titulo: 'Max' },
+  { id: 'spotify-beehive', titulo: 'Spotify' },
+  { id: 'com.webos.app.browser', titulo: 'Navegador' },
+]
+
 /** Busca una app instalada en la TV por id exacto o por nombre ("netflix" → Netflix). */
 export function buscarApp(apps, app) {
   const q = String(app).toLowerCase()

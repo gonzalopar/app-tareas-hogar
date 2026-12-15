@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url'
 import path from 'node:path'
 import { createClient } from '@supabase/supabase-js'
 import LGTV from 'lgtv2'
-import { argumentosClaude, buscarApp, comandoPc, ipDeMac, leerSalidaClaude, motivoRechazo } from './acciones.mjs'
+import { APPS_CONOCIDAS, argumentosClaude, buscarApp, comandoPc, ipDeMac, leerSalidaClaude, motivoRechazo } from './acciones.mjs'
 
 const VERSION = '1.1.0'
 const AQUI = path.dirname(fileURLToPath(import.meta.url))
@@ -92,7 +92,11 @@ function crearTv(id, ip, mac, nombre) {
       try {
         const r = await t.request('ssap://com.webos.applicationManager/listLaunchPoints')
         estado.apps = (r.launchPoints ?? []).map(a => ({ id: a.id, titulo: a.title })).sort((a, b) => a.titulo.localeCompare(b.titulo))
-      } catch (e) { log(`${etiqueta}: no pude leer las apps:`, e.message) }
+      } catch (e) {
+        // Algunas TVs no dan permiso para listar apps; se usan las conocidas, que se abren por id.
+        estado.apps = APPS_CONOCIDAS
+        log(`${etiqueta}: no pude leer las apps (${e.message}); uso la lista de apps conocidas.`)
+      }
       t.subscribe('ssap://audio/getVolume', (err, r) => {
         if (err) return
         estado.volumen = r.volume; estado.silenciada = r.muted
