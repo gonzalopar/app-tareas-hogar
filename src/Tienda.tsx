@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 're
 import { supabase } from './lib/supabase.ts'
 import { avisarCambio, type Datos, type Perfil } from './lib/datos.ts'
 import {
-  ESTILO_INICIAL, FORMATOS_INCLUIDOS, NOMBRE_RAREZA, RANURAS, TIPOGRAFIAS, idNuevo, luchadorDe, normalizarEstilo, rarezaDe, tiene, vitrina,
+  ESTILO_INICIAL, FORMATOS_INCLUIDOS, NOMBRE_RAREZA, NOMBRE_RAREZA_LARGO, RANURAS, RAREZAS, TIPOGRAFIAS, idNuevo, luchadorDe, normalizarEstilo, rarezaDe, tiene, vitrina,
   type Articulo, type EstiloFormato, type Ranura, type Rareza,
 } from './lib/tienda.ts'
 import type { Invitacion } from './lib/invitacion.ts'
@@ -98,7 +98,7 @@ export function Cosmeticos({ datos, perfil, saldo }: { datos: Datos; perfil: Per
         if (items.length === 0) return null
         return (
           <Repisa key={r.id} titulo={r.nombre}>
-            {items.map(a => <ItemPixel key={a.id} rareza={rarezaDe(a.precio)} arte={<Vista a={a} articulos={datos.articulos} />} nombre={a.nombre} pie={pie(a)} abrir={() => setFicha(a)} />)}
+            {items.map(a => <ItemPixel key={a.id} rareza={rarezaDe(a.precio, a.rareza)} arte={<Vista a={a} articulos={datos.articulos} />} nombre={a.nombre} pie={pie(a)} abrir={() => setFicha(a)} />)}
           </Repisa>
         )
       })}
@@ -118,8 +118,8 @@ export function Cosmeticos({ datos, perfil, saldo }: { datos: Datos; perfil: Per
         const ranura = RANURAS.find(r => r.id === ficha.ranura)!
         return (
           <HojaInferior titulo={ficha.nombre} cerrar={() => setFicha(null)}>
-            <div className={`tp-ficha r-${rarezaDe(ficha.precio)}`}>
-              <span className="tp-rareza">{NOMBRE_RAREZA[rarezaDe(ficha.precio)]}</span>
+            <div className={`tp-ficha r-${rarezaDe(ficha.precio, ficha.rareza)}`}>
+              <span className="tp-rareza">{NOMBRE_RAREZA_LARGO[rarezaDe(ficha.precio, ficha.rareza)]}</span>
               <Vista a={ficha} articulos={datos.articulos} />
             </div>
             <p className="secundario">{ranura.corto}{ficha.detalle ? ` · ${ficha.detalle}` : ''}. {ranura.detalle}</p>
@@ -159,6 +159,7 @@ function EditorSkin({ a, datos, perfil, cerrar }: { a: Articulo | null; datos: D
   const [detalle, setDetalle] = useState(a?.detalle ?? '')
   const [precio, setPrecio] = useState(String(a?.precio ?? 30))
   const [activo, setActivo] = useState(a?.activo ?? true)
+  const [rareza, setRareza] = useState<Rareza | null>(a?.rareza ?? null)
   const [estilo, setEstilo] = useState<EstiloFormato>(normalizarEstilo(a?.estilo ?? ESTILO_INICIAL))
   const [degradado, setDegradado] = useState(Boolean((a?.estilo ?? ESTILO_INICIAL).fondo2))
   const [archivo, setArchivo] = useState<File | null>(null)
@@ -199,8 +200,8 @@ function EditorSkin({ a, datos, perfil, cerrar }: { a: Articulo | null; datos: D
       if (sub.error) { setGuardando(false); return setError(`No se pudo subir la imagen: ${sub.error.message}`) }
     }
     const fila = incluido
-      ? { nombre: n, detalle: detalle.trim() || null, precio: p, activo }
-      : { nombre: n, detalle: detalle.trim() || null, precio: p, activo, imagen: ruta, estilo: ranura === 'formato' ? estiloFinal : null }
+      ? { nombre: n, detalle: detalle.trim() || null, precio: p, activo, rareza }
+      : { nombre: n, detalle: detalle.trim() || null, precio: p, activo, rareza, imagen: ruta, estilo: ranura === 'formato' ? estiloFinal : null }
     const { error } = a
       ? await supabase.from('articulos').update(fila).eq('id', a.id)
       : await supabase.from('articulos').insert({ ...fila, id, ranura, creado_por: perfil.id })
@@ -223,6 +224,13 @@ function EditorSkin({ a, datos, perfil, cerrar }: { a: Articulo | null; datos: D
           <Campo etiqueta="Detalle (opcional)"><input value={detalle} onChange={e => setDetalle(e.target.value)} maxLength={60} /></Campo>
         </div>
         {Number(precio) === 0 && <p className="nota izquierda">Con precio 0 queda incluido gratis para ambos.</p>}
+        <div className="campo">
+          <span>Rareza</span>
+          <div className="chips envolver">
+            <button type="button" className={`chip${rareza === null ? ' sel' : ''}`} onClick={() => setRareza(null)}>Según precio ({NOMBRE_RAREZA_LARGO[rarezaDe(Number(precio) || 0)]})</button>
+            {RAREZAS.map(r => <button type="button" key={r} className={`chip${rareza === r ? ' sel' : ''}`} onClick={() => setRareza(r)}>{NOMBRE_RAREZA_LARGO[r]}</button>)}
+          </div>
+        </div>
 
         {!incluido && (
           <div className="campo">

@@ -71,7 +71,10 @@ test('canjes: entrega quien ofrece; si es de la casa, el otro perfil. Cancelado 
   assert.equal(saldo(movs, [{ id: 9, recompensa_id: 1, perfil_id: 2, puntos: 10, creado_en: '2026-01-01T00:00:00Z' }], 2), 90) // sin estado = entregado
 })
 
-test('rareza por precio: hasta 30 común, 80 raro, 150 épico; más, legendario', async () => {
+test('rareza por precio: hasta 15 común, 30 infrecuente, 80 raro, 150 épico; más, legendario', async () => {
   const { rarezaDe } = await import('./tienda.ts')
-  assert.deepEqual([0, 30, 31, 80, 81, 150, 151].map(rarezaDe), ['comun', 'comun', 'raro', 'raro', 'epico', 'epico', 'legendario'])
+  assert.deepEqual([0, 15, 16, 30, 31, 80, 81, 150, 151].map(p => rarezaDe(p)), ['comun', 'comun', 'infrecuente', 'infrecuente', 'raro', 'raro', 'epico', 'epico', 'legendario'])
+  assert.equal(rarezaDe(0, 'infrecuente'), 'infrecuente')
+  assert.equal(rarezaDe(200, 'comun'), 'comun')
+  assert.equal(rarezaDe(40, 'otra'), 'raro')
 })
