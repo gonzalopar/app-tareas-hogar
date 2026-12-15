@@ -188,3 +188,5 @@ html[data-tema] .burbuja.con-invitacion.suya { align-items: flex-start; }
 .iv.en-marco { padding-top: 34px; }
 .iv-marco-gloton .iv-encabezado { color: #b5341c; }
 .iv-marco-gloton .iv-titulo { color: #5a2d0c; text-shadow: 0 2px 0 #f5b94266; }
+.iv-marco-aventurero .iv-encabezado { color: #8a5a1c; }
+.iv-marco-aventurero .iv-titulo { color: #2f4f1e; text-shadow: 0 2px 0 #9cc76a55; }

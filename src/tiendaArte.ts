@@ -5,12 +5,13 @@ import galan from './assets/galan.webp'
 import excursionista from './assets/excursionista.webp'
 import disco from './assets/disco.webp'
 import gloton from './assets/gloton.webp'
+import aventurero from './assets/aventurero.webp'
 import { supabase } from './lib/supabase.ts'
 import { normalizarEstilo, tiene, vitrina, type Articulo, type Compra, type EstiloFormato, type Ranura } from './lib/tienda.ts'
 import type { PlantillaInvitacion } from './lib/invitacion.ts'
 
 const INCLUIDO: Record<string, string> = {
-  galan, excursionista, disco, gloton,
+  galan, excursionista, disco, gloton, aventurero,
   guerrero: 'avatares/guerrero.png', druida: 'avatares/druida.png',
 }
 
@@ -39,6 +40,7 @@ const SIN_TIENDA: Articulo[] = [
   { id: 'excursionista', ranura: 'personaje', nombre: 'Excursionista', precio: 0, activo: true, orden: 2 },
   { id: 'disco', ranura: 'personaje', nombre: 'Disco', precio: 0, activo: true, orden: 3 },
   { id: 'gloton', ranura: 'personaje', nombre: 'Glotón', precio: 0, activo: true, orden: 4 },
+  { id: 'aventurero', ranura: 'personaje', nombre: 'Aventurero', precio: 0, activo: true, orden: 5 },
 ]
 
 /**
@@ -48,6 +50,7 @@ const SIN_TIENDA: Articulo[] = [
 export const MARCO: Record<string, { arriba: number; abajo: number; lados: number }> = {
   disco: { arriba: 80.5, abajo: 5.6, lados: 13 },
   gloton: { arriba: 80.5, abajo: 6.2, lados: 9 },
+  aventurero: { arriba: 80.5, abajo: 5, lados: 11 },
 }
 
 /** true si el perfil activo puede usar el artículo. */
