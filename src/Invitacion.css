@@ -186,3 +186,5 @@ html[data-tema] .burbuja.con-invitacion.suya { align-items: flex-start; }
 .iv-en-marco .iv-titulo.largo { font-size: 6.4cqw; }
 .iv-en-marco .iv-titulo.muy-largo { font-size: 4.6cqw; line-height: 1; }
 .iv.en-marco { padding-top: 34px; }
+.iv-marco-gloton .iv-encabezado { color: #b5341c; }
+.iv-marco-gloton .iv-titulo { color: #5a2d0c; text-shadow: 0 2px 0 #f5b94266; }

@@ -101,7 +101,7 @@ export function PersonajeAsomado({ id, src, encabezado, titulo }: { id: string; 
   return (
     <div className="iv-personaje iv-con-marco">
       <img src={src} alt="" />
-      <div className="iv-en-marco" style={{ top: `${m.arriba}%`, bottom: `${m.abajo}%`, left: `${m.lados}%`, right: `${m.lados}%` }}>
+      <div className={`iv-en-marco iv-marco-${id}`} style={{ top: `${m.arriba}%`, bottom: `${m.abajo}%`, left: `${m.lados}%`, right: `${m.lados}%` }}>
         {encabezado && <div className="iv-encabezado">{encabezado}</div>}
         {titulo && <div className={`iv-titulo${largo > 30 ? ' muy-largo' : largo > 16 ? ' largo' : ''}`}>{titulo}</div>}
       </div>
