@@ -6,6 +6,7 @@
 //      diaria → 20:00 · semanal y quincenal → domingo 18:00 · mensual → último día 10:00 (hora de Chile)
 //      Las tareas "cuando sea necesario" no tienen recordatorio.
 //  - Domingo 22:00: resumen de la semana cerrada a ambos perfiles (ganador y no cumplidas).
+//  - Tienda: canje nuevo a quien lo entrega; entregado o rechazado a quien lo canjeó.
 //  - Pololeo (solo al perfil dueño de la pestaña): sugerencia (alterna entre algo que ella quiere y un panorama) el día y la hora configurados,
 //    y avisos de fechas clave (por defecto 14 días, 3 días y el mismo día, a las 10:00).
 //
@@ -14,7 +15,8 @@
 // clave: solo notifica mensajes recién creados, una vez cada uno, con el texto leído de la base.
 import * as webpush from 'jsr:@negrel/webpush@0.5.0'
 import { periodoDe, type Periodicidad } from '../../../src/lib/periodos.ts'
-import { movimientos, totalesSemana, type Completada, type Seleccion, type Tarea } from '../../../src/lib/puntaje.ts'
+import { movimientos, totalesSemana, type Canje, type Completada, type Recompensa, type Seleccion, type Tarea } from '../../../src/lib/puntaje.ts'
+import { entregaDe } from '../../../src/lib/tienda.ts'
 import { semanaAnterior, semanaDe } from '../../../src/lib/semana.ts'
 import { avisosDeFechas, elegirSugerencia, planDeSugerencia, textoAvisoFecha, textoSugerencia, tocaSugerencia, type AjustesPololeo, type FechaClave, type Gusto, type Panorama, type Plan } from '../../../src/lib/pololeo.ts'
 
@@ -192,13 +194,43 @@ Deno.serve(async req => {
     await enviar(null, titulo, 'Quedó pendiente →\n' + pendientes.join('\n'), 'resumen')
   }
 
-  // 3) Pololeo.
+  // 3) Tienda: canje nuevo → a quien lo entrega; entregado o rechazado → a quien lo canjeó.
+  try { await avisosCanjes(ahora, perfiles, enviar) } catch (e) { console.error('canjes', e) }
+
+  // 4) Pololeo.
   try { await pololeo(ahora, enviar) } catch (e) { console.error('pololeo', e) }
 
   return new Response(JSON.stringify({ ok: true, enviados }), { headers: { 'Content-Type': 'application/json' } })
 })
 
 type Enviar = (perfilId: number | null, titulo: string, cuerpo: string, etiqueta: string, abrir?: string) => Promise<void>
+
+/** Avisos de la tienda (migración 019), una vez por canje y estado. Solo lo de los últimos 2 días. */
+async function avisosCanjes(ahora: Date, perfiles: Perfil[], enviar: Enviar) {
+  const desde = new Date(ahora.getTime() - 2 * 86400000).toISOString()
+  let canjes: Canje[], recompensas: Recompensa[]
+  try {
+    [canjes, recompensas] = await Promise.all([
+      leer<Canje>('canjes', `select=*&or=(creado_en.gte.${desde},resuelto_en.gte.${desde})`),
+      leer<Recompensa>('recompensas', 'select=*'),
+    ])
+  } catch { return } // migración 019 pendiente
+  const ids = perfiles.map(p => p.id)
+  const nombre = (id: number | undefined) => perfiles.find(p => p.id === id)?.nombre ?? '?'
+  for (const c of canjes) {
+    const r = recompensas.find(x => x.id === c.recompensa_id)
+    const premio = `${r?.emoji ? r.emoji + ' ' : ''}${r?.nombre ?? 'Premio'}`
+    if (c.estado === 'pendiente' && await marcar(`c|${c.id}|pendiente`)) {
+      await enviar(entregaDe(c, recompensas, ids) ?? null, `🎁 ${nombre(c.perfil_id)} canjeó un premio`, `${premio} (${c.puntos} pts). Márcalo entregado cuando lo cumplas.`, `canje-${c.id}`, 'premios')
+    }
+    if ((c.estado === 'entregado' || c.estado === 'rechazado') && c.resuelto_en && await marcar(`c|${c.id}|${c.estado}`)) {
+      const quien = nombre(entregaDe(c, recompensas, ids))
+      const titulo = c.estado === 'entregado' ? `✅ ${quien} entregó tu premio` : `↩️ ${quien} rechazó tu canje`
+      const cuerpo = c.estado === 'entregado' ? premio : `${premio}. Te devolvimos ${c.puntos} pts.${c.motivo ? `\n“${c.motivo}”` : ''}`
+      await enviar(c.perfil_id, titulo, cuerpo, `canje-${c.id}`, 'premios')
+    }
+  }
+}
 
 /** Sugerencias periódicas de panoramas y avisos de fechas clave, solo al perfil dueño de la pestaña. */
 async function pololeo(ahora: Date, enviar: Enviar) {

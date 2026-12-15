@@ -632,6 +632,12 @@ function totalesSemana(movs, semana) {
   return tot;
 }
 
+// src/lib/tienda.ts
+function entregaDe(c, recompensas, perfilIds) {
+  const r = recompensas.find((x) => x.id === c.recompensa_id);
+  return r?.ofrece_id ?? perfilIds.find((id) => id !== c.perfil_id);
+}
+
 // src/lib/pololeo.ts
 var NOMBRE_CATEGORIA = {
   comida: "Comida",
@@ -922,12 +928,45 @@ Deno.serve(async (req) => {
     await enviar(null, titulo, "Qued\xF3 pendiente \u2192\n" + pendientes.join("\n"), "resumen");
   }
   try {
+    await avisosCanjes(ahora, perfiles, enviar);
+  } catch (e) {
+    console.error("canjes", e);
+  }
+  try {
     await pololeo(ahora, enviar);
   } catch (e) {
     console.error("pololeo", e);
   }
   return new Response(JSON.stringify({ ok: true, enviados }), { headers: { "Content-Type": "application/json" } });
 });
+async function avisosCanjes(ahora, perfiles, enviar) {
+  const desde = new Date(ahora.getTime() - 2 * 864e5).toISOString();
+  let canjes, recompensas;
+  try {
+    [canjes, recompensas] = await Promise.all([
+      leer("canjes", `select=*&or=(creado_en.gte.${desde},resuelto_en.gte.${desde})`),
+      leer("recompensas", "select=*")
+    ]);
+  } catch {
+    return;
+  }
+  const ids = perfiles.map((p) => p.id);
+  const nombre = (id) => perfiles.find((p) => p.id === id)?.nombre ?? "?";
+  for (const c of canjes) {
+    const r = recompensas.find((x) => x.id === c.recompensa_id);
+    const premio = `${r?.emoji ? r.emoji + " " : ""}${r?.nombre ?? "Premio"}`;
+    if (c.estado === "pendiente" && await marcar(`c|${c.id}|pendiente`)) {
+      await enviar(entregaDe(c, recompensas, ids) ?? null, `\u{1F381} ${nombre(c.perfil_id)} canje\xF3 un premio`, `${premio} (${c.puntos} pts). M\xE1rcalo entregado cuando lo cumplas.`, `canje-${c.id}`, "premios");
+    }
+    if ((c.estado === "entregado" || c.estado === "rechazado") && c.resuelto_en && await marcar(`c|${c.id}|${c.estado}`)) {
+      const quien = nombre(entregaDe(c, recompensas, ids));
+      const titulo = c.estado === "entregado" ? `\u2705 ${quien} entreg\xF3 tu premio` : `\u21A9\uFE0F ${quien} rechaz\xF3 tu canje`;
+      const cuerpo = c.estado === "entregado" ? premio : `${premio}. Te devolvimos ${c.puntos} pts.${c.motivo ? `
+\u201C${c.motivo}\u201D` : ""}`;
+      await enviar(c.perfil_id, titulo, cuerpo, `canje-${c.id}`, "premios");
+    }
+  }
+}
 async function pololeo(ahora, enviar) {
   let ajustes;
   try {
