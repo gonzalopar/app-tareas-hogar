@@ -5,7 +5,7 @@ import { ZONA } from './lib/semana.ts'
 import { usePololeo } from './lib/pololeoDatos.ts'
 import { DEMO } from './lib/demo.ts'
 import { nuevaClave, probar, scriptConClave } from './lib/calendario.ts'
-import { ElegirFormato } from './Invitacion.tsx'
+import { ElegirFormato, ElegirPersonaje } from './Invitacion.tsx'
 import type { Formato, Invitacion } from './lib/invitacion.ts'
 import {
   CATEGORIAS, DURACION_POR_DEFECTO, EMOJI_CATEGORIA, NOMBRE_CATEGORIA, diaLocal, enlaceGoogleCalendar, instanteDe, partesDe,
@@ -685,6 +685,7 @@ const correoValido = (c: string) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(c)
 function FormInvitar({ polo, nombre, cerrar, enviarInvitacion }: { polo: Datos; nombre: string; cerrar: () => void; enviarInvitacion: (i: Invitacion) => Promise<string | null> }) {
   const conectado = DEMO || Boolean(polo.ajustes.calendario_url)
   const [formato, setFormato] = useState<Formato>('romantica')
+  const [personaje, setPersonaje] = useState<string | null | undefined>(undefined)
   const [titulo, setTitulo] = useState('')
   const [categoria, setCategoria] = useState<Categoria>('salida')
   const [dia, setDia] = useState('')
@@ -711,7 +712,7 @@ function FormInvitar({ polo, nombre, cerrar, enviarInvitacion }: { polo: Datos; 
       if (r.error) { setEnviando(false); return setError(r.error) }
       plan_id = r.plan?.id ?? null
     }
-    const err = await enviarInvitacion({ formato, titulo: datos.titulo, inicio, duracion_min: duracion, lugar: datos.lugar, mensaje: datos.notas, estado: 'pendiente', plan_id, google })
+    const err = await enviarInvitacion({ formato, ...(personaje === undefined ? {} : { personaje }), titulo: datos.titulo, inicio, duracion_min: duracion, lugar: datos.lugar, mensaje: datos.notas, estado: 'pendiente', plan_id, google })
     setEnviando(false)
     if (err) return setError(google ? `El evento quedó en Google Calendar, pero no se pudo enviar la invitación al chat: ${err}` : err)
     cerrar()
@@ -721,6 +722,7 @@ function FormInvitar({ polo, nombre, cerrar, enviarInvitacion }: { polo: Datos; 
     <HojaInferior titulo={`Invitar a ${nombre}`} cerrar={cerrar}>
       <form className="formulario" onSubmit={invitar}>
         <ElegirFormato valor={formato} cambiar={setFormato} />
+        <ElegirPersonaje formato={formato} valor={personaje} cambiar={setPersonaje} />
         <Campo etiqueta="¿A qué?"><input value={titulo} onChange={e => setTitulo(e.target.value)} placeholder="Ej.: Cena para dos" maxLength={120} required /></Campo>
         <div className="fila-campos">
           <Campo etiqueta="Día"><input type="date" value={dia} onChange={e => setDia(e.target.value)} required /></Campo>
@@ -759,6 +761,7 @@ export function HojaInvitarEnlace({ otro, cerrar, guardarCorreo, enviarInvitacio
   guardarCorreo: (correo: string) => Promise<string | null>; enviarInvitacion: (i: Invitacion) => Promise<string | null>
 }) {
   const [formato, setFormato] = useState<Formato>('romantica')
+  const [personaje, setPersonaje] = useState<string | null | undefined>(undefined)
   const [titulo, setTitulo] = useState('')
   const [dia, setDia] = useState('')
   const [hora, setHora] = useState('20:00')
@@ -781,7 +784,7 @@ export function HojaInvitarEnlace({ otro, cerrar, guardarCorreo, enviarInvitacio
     if (google) window.open(enlaceGoogleCalendar(evento, [c]), '_blank', 'noopener')
     setEnviando(true); setError(null)
     if (google && c !== (otro.correo ?? '')) await guardarCorreo(c)
-    const err = await enviarInvitacion({ formato, titulo: evento.titulo, inicio, duracion_min: duracion, lugar: evento.lugar, mensaje: evento.notas, estado: 'pendiente', google })
+    const err = await enviarInvitacion({ formato, ...(personaje === undefined ? {} : { personaje }), titulo: evento.titulo, inicio, duracion_min: duracion, lugar: evento.lugar, mensaje: evento.notas, estado: 'pendiente', google })
     setEnviando(false)
     if (err) return setError(`No se pudo enviar la invitación al chat: ${err}`)
     cerrar()
@@ -791,6 +794,7 @@ export function HojaInvitarEnlace({ otro, cerrar, guardarCorreo, enviarInvitacio
     <HojaInferior titulo={`Invitar a ${otro.nombre}`} cerrar={cerrar}>
       <form className="formulario" onSubmit={invitar}>
         <ElegirFormato valor={formato} cambiar={setFormato} />
+        <ElegirPersonaje formato={formato} valor={personaje} cambiar={setPersonaje} />
         <Campo etiqueta="¿A qué?"><input value={titulo} onChange={e => setTitulo(e.target.value)} placeholder="Ej.: Almuerzo con mi familia" maxLength={120} required /></Campo>
         <div className="fila-campos">
           <Campo etiqueta="Día"><input type="date" value={dia} onChange={e => setDia(e.target.value)} required /></Campo>

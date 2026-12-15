@@ -43,6 +43,8 @@ export interface Invitacion {
   plan_id?: number | null
   /** true si a quien recibe también le llegó una invitación de Google Calendar. */
   google?: boolean
+  /** Personaje asomado (tienda, migración 018): sin definir = el del diseño; null = ninguno. */
+  personaje?: string | null
 }
 
 const fmtCuando = new Intl.DateTimeFormat('es-CL', { timeZone: ZONA, weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })

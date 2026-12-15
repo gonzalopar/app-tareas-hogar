@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { supabase } from './supabase.ts'
 import { DEMO, demoDatos } from './demo.ts'
 import type { Ajuste, Canje, Completada, Recompensa, Seleccion, Solicitud, Tarea } from './puntaje.ts'
+import type { Articulo, Compra, Equipado } from './tienda.ts'
 
 export interface Perfil { id: number; nombre: string; correo?: string | null }
 export interface Datos {
@@ -19,13 +20,17 @@ export interface Datos {
   conAjustes: boolean
   /** true si la base ya admite tareas compartidas (migración 006). */
   compartidas: boolean
+  /** Tienda de cosméticos (migración 018): precios, lo comprado y lo equipado. */
+  articulos: Articulo[]; compras: Compra[]; equipados: Equipado[]
+  /** false si la base aún no tiene las tablas de la tienda (migración 018 pendiente). */
+  tienda: boolean
 }
 
 /** Pide recargar los datos tras una escritura propia (no depende de que llegue el aviso en tiempo real). */
 let refrescar: () => void = () => {}
 export const avisarCambio = () => refrescar()
 
-const vacio: Datos = { perfiles: [], tareas: [], selecciones: [], completadas: [], solicitudes: [], transferencias: false, recompensas: [], canjes: [], premios: false, descripciones: false, ajustes: [], conAjustes: false, compartidas: false }
+const vacio: Datos = { perfiles: [], tareas: [], selecciones: [], completadas: [], solicitudes: [], transferencias: false, recompensas: [], canjes: [], premios: false, descripciones: false, ajustes: [], conAjustes: false, compartidas: false, articulos: [], compras: [], equipados: [], tienda: false }
 
 /** Carga todo y se resincroniza ante cualquier cambio hecho desde el otro teléfono. */
 export function useDatos(activo: boolean) {
@@ -35,7 +40,7 @@ export function useDatos(activo: boolean) {
 
   const recargar = useCallback(async () => {
     if (DEMO) { setDatos(demoDatos()); setCargando(false); return }
-    const [p, t, s, c, so, re, ca, de, aj, co] = await Promise.all([
+    const [p, t, s, c, so, re, ca, de, aj, co, ar, inv, eq] = await Promise.all([
       supabase.from('perfiles').select('*').order('id'),
       supabase.from('tareas').select('*').order('nombre'),
       supabase.from('selecciones').select('*'),
@@ -46,6 +51,9 @@ export function useDatos(activo: boolean) {
       supabase.from('tareas').select('descripcion').limit(1),
       supabase.from('ajustes').select('*').order('creado_en', { ascending: false }),
       supabase.from('tareas').select('compartida').limit(1),
+      supabase.from('articulos').select('*').order('orden'),
+      supabase.from('inventario').select('*').order('comprado_en', { ascending: false }),
+      supabase.from('equipados').select('*'),
     ])
     const e = p.error ?? t.error ?? s.error ?? c.error
     if (e) { setError(e.message); setCargando(false); return }
@@ -57,6 +65,9 @@ export function useDatos(activo: boolean) {
     if (ePremios) { setError(ePremios.message); setCargando(false); return }
     const sinAjustes = aj.error?.code === 'PGRST205'
     if (aj.error && !sinAjustes) { setError(aj.error.message); setCargando(false); return }
+    const sinTienda = [ar, inv, eq].some(r => r.error?.code === 'PGRST205')
+    const eTienda = sinTienda ? null : (ar.error ?? inv.error ?? eq.error)
+    if (eTienda) { setError(eTienda.message); setCargando(false); return }
     setError(null)
     setDatos({
       perfiles: p.data!, tareas: t.data!, selecciones: s.data!, completadas: c.data!,
@@ -65,6 +76,7 @@ export function useDatos(activo: boolean) {
       descripciones: !de.error,
       ajustes: sinAjustes ? [] : aj.data!, conAjustes: !sinAjustes,
       compartidas: !co.error,
+      articulos: sinTienda ? [] : ar.data!, compras: sinTienda ? [] : inv.data!, equipados: sinTienda ? [] : eq.data!, tienda: !sinTienda,
     })
     setCargando(false)
   }, [])

@@ -22,6 +22,9 @@ import { cancelarPlanInvitacion, moverPlanInvitacion } from './lib/pololeoDatos.
 import { esDueno } from './lib/pololeo.ts'
 import { usePololeo } from './lib/pololeoDatos.ts'
 import { Control, type VistaControl } from './Control.tsx'
+import { Cosmeticos } from './Tienda.tsx'
+import { ProveedorTienda, spriteLuchador } from './tiendaArte.ts'
+import { luchadorDe } from './lib/tienda.ts'
 import './App.css'
 
 const fmtHora = new Intl.DateTimeFormat('es-CL', { timeZone: ZONA, hour: '2-digit', minute: '2-digit' })
@@ -157,6 +160,7 @@ function Hogar() {
   const [perfilId, setPerfilId] = useState<number | null>(() => Number(localStorage.getItem('perfil')) || null)
   const [pestana, setPestanaEstado] = useState<Pestana>(pestanaInicial)
   const [hoja, setHoja] = useState<Hoja>(null)
+  const [vistaTienda, setVistaTienda] = useState<VistaTienda>('premios')
   const ahora = useAhora()
   const [tema, setTema] = useTema()
   const chat = useMensajes()
@@ -211,18 +215,19 @@ function Hogar() {
     + datos.ajustes.filter(a => a.estado === 'pendiente' && a.perfil_id !== perfil.id).length
   const otro = datos.perfiles.find(p => p.id !== perfil.id)!
   const enviarInvitacion = (i: Invitacion) => chat.enviar(perfil.id, otro.id, textoInvitacion(i), undefined, i)
-  const titulos: Record<Pestana, string> = { mias: 'Mis tareas', lista: 'Todas las tareas', puntajes: 'Puntajes', premios: 'Premios', peliculas: 'Películas', pololeo: 'Pololeo', mensajes: otro.nombre, tv: 'Televisor', pc: 'Computador', voz: 'Por voz' }
+  const titulos: Record<Pestana, string> = { mias: 'Mis tareas', lista: 'Todas las tareas', puntajes: 'Puntajes', premios: 'Tienda', peliculas: 'Películas', pololeo: 'Pololeo', mensajes: otro.nombre, tv: 'Televisor', pc: 'Computador', voz: 'Por voz' }
   // Pololeo es solo del perfil de Gonzalo.
   const conPololeo = esDueno(perfil.nombre)
   const pestanaVisible: Pestana = pestana === 'pololeo' && !conPololeo ? 'mias' : pestana
   const seccion = seccionDe(pestanaVisible)
   const navegacion = (seccion === 'control'
     ? [['tv', 'tv', 'TV'], ['pc', 'pc', 'PC'], ['voz', 'microfono', 'Voz']] as const
-    : ([['mias', 'tareas', 'Mis tareas'], ['lista', 'lista', 'Tareas'], ['puntajes', 'trofeo', 'Puntajes'], ['premios', 'regalo', 'Premios'], ['peliculas', 'pelicula', 'Películas'], ['pololeo', 'corazon', 'Pololeo'], ['mensajes', 'chat', 'Mensajes']] as const)
+    : ([['mias', 'tareas', 'Mis tareas'], ['lista', 'lista', 'Tareas'], ['puntajes', 'trofeo', 'Puntajes'], ['premios', 'regalo', 'Tienda'], ['peliculas', 'pelicula', 'Películas'], ['pololeo', 'corazon', 'Pololeo'], ['mensajes', 'chat', 'Mensajes']] as const)
       .filter(([id]) => id !== 'pololeo' || conPololeo))
   const pendientesHogar = avisos + noLeidos
 
   return (
+    <ProveedorTienda value={{ perfilId: perfil.id, articulos: datos.articulos, compras: datos.compras, disponible: datos.tienda }}>
     <div className="app">
       <header className="barra">
         {pestanaVisible === 'mensajes'
@@ -247,14 +252,14 @@ function Hogar() {
         {pestanaVisible === 'mias' && <MisTareas datos={datos} perfil={perfil} ahora={ahora} irALista={() => setPestana('lista')} />}
         {pestanaVisible === 'lista' && <Lista datos={datos} perfil={perfil} ahora={ahora} editar={t => setHoja({ tipo: 'editar', tarea: t })} />}
         {pestanaVisible === 'puntajes' && <Puntajes datos={datos} perfil={perfil} ahora={ahora} ajustar={clase => setHoja({ tipo: 'ajuste', clase })} />}
-        {pestanaVisible === 'premios' && <Premios datos={datos} perfil={perfil} ahora={ahora} editar={r => setHoja({ tipo: 'recompensa', r })} />}
+        {pestanaVisible === 'premios' && <Premios datos={datos} perfil={perfil} ahora={ahora} vista={vistaTienda} setVista={setVistaTienda} editar={r => setHoja({ tipo: 'recompensa', r })} />}
         {pestanaVisible === 'peliculas' && <Peliculas pelis={pelis} perfil={perfil} perfiles={datos.perfiles} />}
         {pestanaVisible === 'pololeo' && <PestanaPololeo perfilId={perfil.id} ahora={ahora} />}
         {pestanaVisible === 'mensajes' && <Chat chat={chat} perfil={perfil} otro={otro} citar={setRespondiendo} />}
         {seccion === 'control' && <Control vista={pestanaVisible as VistaControl} perfil={perfil} />}
       </main>
 
-      {pestanaVisible === 'premios' && datos.premios && (
+      {pestanaVisible === 'premios' && datos.premios && vistaTienda === 'premios' && (
         <button className="fab" onClick={() => setHoja({ tipo: 'recompensa', r: null })}><Icono n="mas" /> Recompensa</button>
       )}
       {pestanaVisible === 'lista' && (
@@ -311,6 +316,7 @@ function Hogar() {
         </HojaInferior>
       )}
     </div>
+    </ProveedorTienda>
   )
 }
 
@@ -1156,7 +1162,7 @@ function Puntajes({ datos, perfil, ahora, ajustar }: { datos: Datos; perfil: Per
     <>
       <section className="marcador-grande">
         <div className="hero-etiqueta">Semana en curso · cierre en {restante(actual.fin.getTime() - ahora.getTime())}</div>
-        <Arena perfiles={datos.perfiles} tot={tot} victorias={victorias} />
+        <Arena perfiles={datos.perfiles} tot={tot} victorias={victorias} sprite={p => spriteLuchador(luchadorDe(p.id, datos.equipados, datos.articulos, datos.compras))} />
         <Barra perfiles={datos.perfiles} tot={tot} />
       </section>
 
@@ -1179,10 +1185,8 @@ function Puntajes({ datos, perfil, ahora, ajustar }: { datos: Datos; perfil: Per
   )
 }
 
-/** Avatares en pixel art de cada perfil (perfil 1 a la izquierda, perfil 2 a la derecha, mirándose). */
-const SPRITES: Record<number, string> = { 1: 'avatares/guerrero.png', 2: 'avatares/druida.png' }
-
-function Arena({ perfiles, tot, victorias }: { perfiles: Perfil[]; tot: Map<number, number>; victorias: Map<number, number> }) {
+/** Duelo en pixel art: perfil 1 a la izquierda, perfil 2 a la derecha, cada uno con su luchador equipado en la Tienda. */
+function Arena({ perfiles, tot, victorias, sprite }: { perfiles: Perfil[]; tot: Map<number, number>; victorias: Map<number, number>; sprite: (p: Perfil) => string }) {
   const [a, b] = perfiles
   const va = tot.get(a.id) ?? 0, vb = tot.get(b.id) ?? 0
   const estado = (p: Perfil) => va === vb ? 'empate' : (p.id === a.id) === (va > vb) ? 'gana' : 'pierde'
@@ -1192,7 +1196,7 @@ function Arena({ perfiles, tot, victorias }: { perfiles: Perfil[]; tot: Map<numb
         {[a, b].map((p, i) => (
           <div key={p.id} className={`luchador l${i} ${estado(p)}`}>
             {estado(p) === 'gana' && <span className="corona" aria-hidden="true">👑</span>}
-            <img src={SPRITES[p.id]} alt={p.nombre} className="sprite" />
+            <img src={sprite(p)} alt={p.nombre} className="sprite" />
           </div>
         ))}
         <span className="arena-vs">VS</span>
@@ -1335,18 +1339,20 @@ function ResumenSemanal({ datos, ahora }: { datos: Datos; ahora: Date }) {
 
 /* ---------- Premios ---------- */
 
-function Premios({ datos, perfil, ahora, editar }: { datos: Datos; perfil: Perfil; ahora: Date; editar: (r: Recompensa) => void }) {
+export type VistaTienda = 'premios' | 'skins'
+
+function Premios({ datos, perfil, ahora, vista, setVista, editar }: { datos: Datos; perfil: Perfil; ahora: Date; vista: VistaTienda; setVista: (v: VistaTienda) => void; editar: (r: Recompensa) => void }) {
   const [error, setError] = useState<string | null>(null)
   const [confirmar, setConfirmar] = useState<Recompensa | null>(null)
   const movs = useMemo(() => movsDe(datos, ahora), [datos, ahora])
   if (!datos.premios) return <div className="vacio"><Icono n="regalo" /><p>Falta activar los premios en la base de datos (migración 003).</p></div>
-  const mio = saldo(movs, datos.canjes, perfil.id)
+  const mio = saldo(movs, datos.canjes, perfil.id, datos.compras)
   const otro = datos.perfiles.find(p => p.id !== perfil.id)!
   const activas = datos.recompensas.filter(r => r.activa)
 
   const canjear = async (r: Recompensa) => {
     setConfirmar(null)
-    if (saldo(movs, datos.canjes, perfil.id) < r.puntos) return setError('No te alcanzan los puntos.')
+    if (saldo(movs, datos.canjes, perfil.id, datos.compras) < r.puntos) return setError('No te alcanzan los puntos.')
     const { error } = await supabase.from('canjes').insert({ recompensa_id: r.id, perfil_id: perfil.id, puntos: r.puntos })
     setError(error?.message ?? null)
     avisarCambio()
@@ -1367,11 +1373,18 @@ function Premios({ datos, perfil, ahora, editar }: { datos: Datos; perfil: Perfi
           </div>
           <div className="hero-rival">
             <Avatar perfil={otro} />
-            <div><div className="hero-etiqueta">{otro.nombre}</div><strong>{saldo(movs, datos.canjes, otro.id)}</strong></div>
+            <div><div className="hero-etiqueta">{otro.nombre}</div><strong>{saldo(movs, datos.canjes, otro.id, datos.compras)}</strong></div>
           </div>
         </div>
-        <div className="hero-pie">Todo lo ganado menos lo ya canjeado. Canjear no cambia los puntajes semanales.</div>
+        <div className="hero-pie">Todo lo ganado menos lo ya canjeado o comprado. Gastar no cambia los puntajes semanales.</div>
       </section>
+
+      <div className="segmentado">
+        <button className={vista === 'premios' ? 'sel' : ''} onClick={() => setVista('premios')}>Premios</button>
+        <button className={vista === 'skins' ? 'sel' : ''} onClick={() => setVista('skins')}>Skins</button>
+      </div>
+
+      {vista === 'skins' ? <Cosmeticos datos={datos} perfil={perfil} saldo={mio} /> : <>
 
       {activas.length === 0 && <div className="vacio"><Icono n="regalo" /><p>Aún no hay recompensas. Agrégalas con el botón “Recompensa”.</p></div>}
 
@@ -1419,6 +1432,8 @@ function Premios({ datos, perfil, ahora, editar }: { datos: Datos; perfil: Perfi
           </div>
         </section>
       )}
+
+      </>}
 
       {confirmar && (
         <HojaInferior titulo="Canjear recompensa" cerrar={() => setConfirmar(null)}>

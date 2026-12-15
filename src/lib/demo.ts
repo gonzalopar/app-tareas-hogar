@@ -59,6 +59,16 @@ export function demoDatos(): Datos {
     descripciones: true,
     conAjustes: true,
     compartidas: true,
+    tienda: true,
+    articulos: [
+      ...['romantica', 'elegante', 'gala', 'fiesta', 'ruta', 'cordillera'].map((id, i) => ({ id, ranura: 'formato' as const, precio: 0, activo: true, orden: i + 1 })),
+      { id: 'galan', ranura: 'personaje' as const, precio: 0, activo: true, orden: 1 },
+      { id: 'excursionista', ranura: 'personaje' as const, precio: 0, activo: true, orden: 2 },
+      { id: 'guerrero', ranura: 'luchador' as const, precio: 0, activo: true, orden: 1 },
+      { id: 'druida', ranura: 'luchador' as const, precio: 0, activo: true, orden: 2 },
+    ],
+    compras: [],
+    equipados: [],
     ajustes: [
       { id: 3, perfil_id: 2, tipo: 'suma' as const, puntos: 5, motivo: 'Llevé el auto a la revisión técnica', estado: 'pendiente' as const, resuelto_por: null, creado_en: hace(0.05), resuelto_en: null },
       { id: 2, perfil_id: 1, tipo: 'resta' as const, puntos: 2, motivo: 'Marqué la loza sin hacerla', estado: 'aplicada' as const, resuelto_por: null, creado_en: hace(1), resuelto_en: null },

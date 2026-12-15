@@ -12,9 +12,9 @@ import '@fontsource/oswald/latin-700.css'
 import '@fontsource/space-mono/latin-400.css'
 import '@fontsource/space-mono/latin-700.css'
 import './Invitacion.css'
-import galan from './assets/galan.webp'
-import excursionista from './assets/excursionista.webp'
 import { Icono } from './Icono.tsx'
+import { ARTE_PERSONAJE, usePosee, usePoseidos } from './tiendaArte.ts'
+import { personajeDeInvitacion } from './lib/tienda.ts'
 import { ZONA } from './lib/semana.ts'
 import { diaLocal, instanteDe, partesDe } from './lib/pololeo.ts'
 import {
@@ -92,13 +92,6 @@ function Montanas() {
   )
 }
 
-/** Personaje asomado sobre la invitación abierta, según el formato. */
-const PERSONAJE: Partial<Record<Formato, { src: string; ancho: number; alto: number }>> = {
-  romantica: { src: galan, ancho: 740, alto: 535 },
-  elegante: { src: galan, ancho: 740, alto: 535 },
-  ruta: { src: excursionista, ancho: 740, alto: 562 },
-  cordillera: { src: excursionista, ancho: 740, alto: 562 },
-}
 
 const ADORNO: Partial<Record<Formato, ReactNode>> = { elegante: <div className="iv-adorno">❦</div>, ruta: <div className="iv-adorno">▲</div> }
 
@@ -106,6 +99,8 @@ const ADORNO: Partial<Record<Formato, ReactNode>> = { elegante: <div className="
 export function DisenoInvitacion({ inv, de, cerrar }: { inv: Invitacion; de: string; cerrar?: () => void }) {
   const f = formato(inv.formato)
   const { dia, hora } = fechaInvitacion(inv)
+  // Personaje asomado: el elegido al invitar o, en las invitaciones antiguas, el del diseño.
+  const personaje = personajeDeInvitacion(inv.formato, inv.personaje)
   const cuerpo = (
     <>
       <div className="iv-dia">{dia}</div>
@@ -116,7 +111,7 @@ export function DisenoInvitacion({ inv, de, cerrar }: { inv: Invitacion; de: str
     </>
   )
   return (
-    <div className={`iv iv-${f.id}${PERSONAJE[f.id] ? ' con-personaje' : ''}`}>
+    <div className={`iv iv-${f.id}${personaje && ARTE_PERSONAJE[personaje] ? ' con-personaje' : ''}`}>
       {f.id === 'gala' && <><Rayos /><Rayos abajo /></>}
       {f.id === 'ruta' && <Topografia />}
       {f.id === 'cordillera' && <Cordillera />}
@@ -164,6 +159,8 @@ export function VistaInvitacion({ inv, mio, de, otro, ahora, cerrar, responder }
   responder: (r: Respuesta) => Promise<string | null>
 }) {
   const f = formato(inv.formato)
+  const pid = personajeDeInvitacion(inv.formato, inv.personaje)
+  const personaje = pid ? ARTE_PERSONAJE[pid] : undefined
   const [noPuedo, setNoPuedo] = useState(false)
   const [ocupado, setOcupado] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -216,7 +213,7 @@ export function VistaInvitacion({ inv, mio, de, otro, ahora, cerrar, responder }
   return (
     <div className="iv-velo" onClick={cerrar} role="dialog" aria-label={inv.titulo}>
       <div className="iv-marco" onClick={e => e.stopPropagation()}>
-        {PERSONAJE[f.id] && <img className="iv-personaje" src={PERSONAJE[f.id]!.src} alt="" width={PERSONAJE[f.id]!.ancho} height={PERSONAJE[f.id]!.alto} />}
+        {personaje && <img className="iv-personaje" src={personaje.src} alt="" width={personaje.ancho} height={personaje.alto} />}
         <DisenoInvitacion inv={inv} de={de} cerrar={cerrar} />
         <div className={`iv-acciones iv-a-${f.id}`}>
           {noPuedo ? <FormNoPuedo inv={inv} ocupado={ocupado} volver={() => setNoPuedo(false)} hacer={r => void hacer(r)} /> : acciones}
@@ -253,17 +250,45 @@ function FormNoPuedo({ inv, ocupado, volver, hacer }: { inv: Invitacion; ocupado
 /* ---------- Selector de formato (en las hojas de invitar) ---------- */
 
 export function ElegirFormato({ valor, cambiar }: { valor: Formato; cambiar: (f: Formato) => void }) {
+  const posee = usePosee()
   return (
     <div className="campo">
       <span>Formato</span>
       <div className="iv-formatos">
-        {FORMATOS.map(f => (
-          <button type="button" key={f.id} className={`iv-mini iv-${f.id}${valor === f.id ? ' sel' : ''}`} onClick={() => cambiar(f.id)} aria-pressed={valor === f.id}>
-            <span className="iv-mini-nombre">{f.emoji} {f.nombre}</span>
+        {FORMATOS.map(f => {
+          const libre = posee(f.id)
+          return (
+            <button type="button" key={f.id} className={`iv-mini iv-${f.id}${valor === f.id ? ' sel' : ''}${libre ? '' : ' bloqueado'}`}
+              onClick={() => cambiar(f.id)} aria-pressed={valor === f.id} disabled={!libre} title={libre ? undefined : 'Se compra en la Tienda'}>
+              <span className="iv-mini-nombre">{libre ? f.emoji : '🔒'} {f.nombre}</span>
+            </button>
+          )
+        })}
+      </div>
+      <span className="iv-para">{formato(valor).para}</span>
+    </div>
+  )
+}
+
+/** Personaje asomado: undefined = el que corresponde al diseño, null = ninguno, o uno de los que tiene. */
+export function ElegirPersonaje({ formato: f, valor, cambiar }: { formato: Formato; valor: string | null | undefined; cambiar: (p: string | null | undefined) => void }) {
+  const propios = usePoseidos('personaje')
+  const automatico = personajeDeInvitacion(f, undefined)
+  const opciones: { id: string | null | undefined; nombre: string }[] = [
+    { id: undefined, nombre: `Según diseño${automatico ? ` (${propios.find(p => p.id === automatico)?.nombre ?? automatico})` : ' (ninguno)'}` },
+    { id: null, nombre: 'Ninguno' },
+    ...propios.map(p => ({ id: p.id, nombre: p.nombre })),
+  ]
+  return (
+    <div className="campo">
+      <span>Personaje</span>
+      <div className="chips envolver">
+        {opciones.map(o => (
+          <button type="button" key={String(o.id)} className={`chip${valor === o.id ? ' sel' : ''}`} onClick={() => cambiar(o.id)} aria-pressed={valor === o.id}>
+            {valor === o.id && <Icono n="check" />}{o.nombre}
           </button>
         ))}
       </div>
-      <span className="iv-para">{formato(valor).para}</span>
     </div>
   )
 }
