@@ -73,15 +73,15 @@ export function demoDatos(): Datos {
       { id: 'guerrero', nombre: 'Guerrero', detalle: 'Espada y escudo', ranura: 'luchador' as const, precio: 0, activo: true, orden: 1 },
       { id: 'druida', nombre: 'Druida', detalle: 'Báculo y corona de hojas', ranura: 'luchador' as const, precio: 0, activo: true, orden: 2 },
       {
-        id: 'noche-estrellada-demo', nombre: 'Noche estrellada', detalle: 'Para una salida de noche', ranura: 'formato' as const, precio: 25, activo: true, orden: 100,
+        id: 'noche-estrellada-demo', nombre: 'Noche estrellada', detalle: 'Para una salida de noche', ranura: 'formato' as const, precio: 5, activo: true, orden: 100,
         estilo: { fondo: '#0b1a3a', fondo2: '#3b2366', texto: '#eef1ff', acento: '#9fd3ff', tipografia: 'clasica' as const, encabezado: 'Bajo las estrellas', aceptar: 'Ahí estaré ✨', emoji: '🌙', personaje: 'galan' },
       },
       {
-        id: 'playa-demo', nombre: 'Playa', detalle: 'Escapada a la costa', ranura: 'formato' as const, precio: 40, activo: true, orden: 101,
+        id: 'playa-demo', nombre: 'Playa', detalle: 'Escapada a la costa', ranura: 'formato' as const, precio: 20, activo: true, orden: 101,
         estilo: { fondo: '#ffd59e', fondo2: '#3fb7c9', texto: '#173a40', acento: '#e0603a', tipografia: 'aventura' as const, encabezado: 'Nos vamos a la playa', aceptar: '¡Al agua! 🌊', emoji: '🏖️', personaje: null },
       },
     ],
-    compras: [],
+    compras: [{ perfil_id: 1, articulo: 'noche-estrellada-demo', puntos: 5, comprado_en: hace(1) }],
     equipados: [],
     ajustes: [
       { id: 3, perfil_id: 2, tipo: 'suma' as const, puntos: 5, motivo: 'Llevé el auto a la revisión técnica', estado: 'pendiente' as const, resuelto_por: null, creado_en: hace(0.05), resuelto_en: null },
