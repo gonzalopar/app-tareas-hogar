@@ -49,6 +49,8 @@ export interface Articulo {
   imagen?: string | null
   estilo?: EstiloFormato | null
   creado_por?: number | null
+  /** Rareza fija (migración 023); null o sin definir = según el precio. */
+  rareza?: Rareza | null
 }
 /** Fila de `inventario`: lo que compró cada perfil y cuánto pagó. */
 export interface Compra { perfil_id: number; articulo: string; puntos: number; comprado_en: string }
@@ -145,11 +147,19 @@ export function canjesPendientes(canjes: Canje[], recompensas: Recompensa[], per
   }
 }
 
-/** Rareza que muestra la tienda (marco y etiqueta), según el precio. */
-export type Rareza = 'comun' | 'raro' | 'epico' | 'legendario'
-export const NOMBRE_RAREZA: Record<Rareza, string> = { comun: 'Común', raro: 'Raro', epico: 'Épico', legendario: 'Legend.' }
-export function rarezaDe(precio: number): Rareza {
-  if (precio <= 30) return 'comun'
+/**
+ * Rareza que muestra la tienda (marco y etiqueta): Común (blanco), Infrecuente (verde), Raro (azul),
+ * Épico (morado) y Legendario (naranjo). Un artículo puede tener una fija; si no, va según el precio.
+ */
+export type Rareza = 'comun' | 'infrecuente' | 'raro' | 'epico' | 'legendario'
+export const RAREZAS: Rareza[] = ['comun', 'infrecuente', 'raro', 'epico', 'legendario']
+/** Etiqueta corta del marco (cabe en las casillas de tres por fila). */
+export const NOMBRE_RAREZA: Record<Rareza, string> = { comun: 'Común', infrecuente: 'Infrec.', raro: 'Raro', epico: 'Épico', legendario: 'Legend.' }
+export const NOMBRE_RAREZA_LARGO: Record<Rareza, string> = { comun: 'Común', infrecuente: 'Infrecuente', raro: 'Raro', epico: 'Épico', legendario: 'Legendario' }
+export function rarezaDe(precio: number, fija?: string | null): Rareza {
+  if (fija && (RAREZAS as string[]).includes(fija)) return fija as Rareza
+  if (precio <= 15) return 'comun'
+  if (precio <= 30) return 'infrecuente'
   if (precio <= 80) return 'raro'
   if (precio <= 150) return 'epico'
   return 'legendario'
