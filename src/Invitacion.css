@@ -176,3 +176,13 @@ html[data-tema] .burbuja.con-invitacion.suya { align-items: flex-start; }
 .tipo-aventura .iv-encabezado, .tipo-aventura .iv-lugar, .tipo-aventura .iv-mensaje, .tipo-aventura .iv-firma { font-family: 'Space Mono', monospace; font-size: 13px; }
 .tipo-moderna .iv-titulo, .tipo-moderna .iv-encabezado, .tipo-moderna .iv-dia, .tipo-moderna .iv-hora, .tipo-moderna .iv-firma, .tipo-moderna .iv-t-titulo, .iv-mini.tipo-moderna .iv-mini-nombre { font-family: 'Josefin Sans', sans-serif; }
 .tipo-moderna .iv-titulo { font-size: 40px; font-weight: 700; letter-spacing: -.01em; }
+
+/* Personaje con marco (disco): el encabezado y el título van dentro del marco dorado de la imagen. */
+.iv-con-marco { container-type: inline-size; }
+.iv-con-marco img { display: block; width: 100%; height: auto; }
+.iv-en-marco { position: absolute; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1cqw; text-align: center; overflow: hidden; overflow-wrap: anywhere; }
+.iv-en-marco .iv-encabezado { padding: 0; font-family: 'Space Mono', monospace; font-weight: 700; font-size: 2.9cqw; letter-spacing: .25em; color: #c2186b; }
+.iv-en-marco .iv-titulo { margin: 0; font-family: 'Bebas Neue', sans-serif; font-size: 9cqw; line-height: .95; color: #3b1d5e; text-shadow: 0 2px 0 #ff7cc055; }
+.iv-en-marco .iv-titulo.largo { font-size: 6.4cqw; }
+.iv-en-marco .iv-titulo.muy-largo { font-size: 4.6cqw; line-height: 1; }
+.iv.en-marco { padding-top: 34px; }

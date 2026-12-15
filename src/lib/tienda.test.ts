@@ -38,6 +38,7 @@ test('luchador: el equipado si lo tiene; si no, el inicial de cada perfil', () =
 test('personaje de la invitación: sin elegir = el del diseño; null = ninguno', () => {
   assert.equal(personajeDeInvitacion('romantica', undefined), 'galan')
   assert.equal(personajeDeInvitacion('cordillera', undefined), 'excursionista')
+  assert.equal(personajeDeInvitacion('fiesta', undefined), 'disco')
   assert.equal(personajeDeInvitacion('gala', undefined), null)
   assert.equal(personajeDeInvitacion('romantica', null), null)
   assert.equal(personajeDeInvitacion('gala', 'excursionista'), 'excursionista')

@@ -68,7 +68,7 @@ export const FORMATOS_INCLUIDOS = ['romantica', 'elegante', 'gala', 'fiesta', 'r
 export const LUCHADOR_INICIAL: Record<number, string> = { 1: 'guerrero', 2: 'druida' }
 
 /** Personaje que se asoma según el diseño incluido cuando la invitación no eligió uno. */
-export const PERSONAJE_POR_FORMATO: Record<string, string> = { romantica: 'galan', elegante: 'galan', ruta: 'excursionista', cordillera: 'excursionista' }
+export const PERSONAJE_POR_FORMATO: Record<string, string> = { romantica: 'galan', elegante: 'galan', ruta: 'excursionista', cordillera: 'excursionista', fiesta: 'disco' }
 
 /**
  * Personaje de una invitación: undefined = el que corresponde al diseño, null = ninguno, texto = el elegido.

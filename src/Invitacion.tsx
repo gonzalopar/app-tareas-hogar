@@ -13,7 +13,7 @@ import '@fontsource/space-mono/latin-400.css'
 import '@fontsource/space-mono/latin-700.css'
 import './Invitacion.css'
 import { Icono } from './Icono.tsx'
-import { imagenDe, urlTienda, usePosee, useTienda, useVitrina, varsPlantilla } from './tiendaArte.ts'
+import { MARCO, imagenDe, urlTienda, usePosee, useTienda, useVitrina, varsPlantilla } from './tiendaArte.ts'
 import { FORMATOS_INCLUIDOS, personajeDeInvitacion } from './lib/tienda.ts'
 import { ZONA } from './lib/semana.ts'
 import { diaLocal, instanteDe, partesDe } from './lib/pololeo.ts'
@@ -93,6 +93,22 @@ function Montanas() {
 }
 
 
+/** Personaje asomado sobre la invitación; si trae marco (MARCO), lleva dentro el encabezado y el título. */
+export function PersonajeAsomado({ id, src, encabezado, titulo }: { id: string; src: string; encabezado?: string; titulo?: string }) {
+  const m = MARCO[id]
+  if (!m) return <img className="iv-personaje" src={src} alt="" />
+  const largo = (titulo ?? '').length
+  return (
+    <div className="iv-personaje iv-con-marco">
+      <img src={src} alt="" />
+      <div className="iv-en-marco" style={{ top: `${m.arriba}%`, bottom: `${m.abajo}%`, left: `${m.lados}%`, right: `${m.lados}%` }}>
+        {encabezado && <div className="iv-encabezado">{encabezado}</div>}
+        {titulo && <div className={`iv-titulo${largo > 30 ? ' muy-largo' : largo > 16 ? ' largo' : ''}`}>{titulo}</div>}
+      </div>
+    </div>
+  )
+}
+
 const ADORNO: Partial<Record<Formato, ReactNode>> = { elegante: <div className="iv-adorno">❦</div>, ruta: <div className="iv-adorno">▲</div> }
 
 /** La invitación con el diseño de su formato. */
@@ -103,6 +119,8 @@ export function DisenoInvitacion({ inv, de, cerrar }: { inv: Invitacion; de: str
   // Personaje asomado: el elegido al invitar o, si no eligió, el del diseño.
   const pid = personajeDeInvitacion(inv.formato, inv.personaje, inv.plantilla?.estilo.personaje)
   const personaje = pid ? imagenDe(pid, articulos) : undefined
+  // Con un personaje de marco, el encabezado y el título van dentro del marco (PersonajeAsomado).
+  const enMarco = !!(personaje && pid && MARCO[pid])
   const p = inv.plantilla
   const cuerpo = (
     <>
@@ -114,18 +132,20 @@ export function DisenoInvitacion({ inv, de, cerrar }: { inv: Invitacion; de: str
     </>
   )
   return (
-    <div className={`iv iv-${f.id}${p ? ` tipo-${p.estilo.tipografia}` : ''}${personaje ? ' con-personaje' : ''}`} style={p ? varsPlantilla(p.estilo, p.imagen) : undefined}>
+    <div className={`iv iv-${f.id}${p ? ` tipo-${p.estilo.tipografia}` : ''}${personaje ? ' con-personaje' : ''}${enMarco ? ' en-marco' : ''}`} style={p ? varsPlantilla(p.estilo, p.imagen) : undefined}>
       {f.id === 'gala' && <><Rayos /><Rayos abajo /></>}
       {f.id === 'ruta' && <Topografia />}
       {f.id === 'cordillera' && <Cordillera />}
       {cerrar && <button className="iv-cerrar" aria-label="Cerrar" onClick={cerrar}><Icono n="cerrar" /></button>}
       <div className="iv-contenido">
-        {f.id !== 'plantilla' && ADORNO[f.id]}
-        <div className="iv-encabezado">{f.encabezado}</div>
-        <div className="iv-titulo">{inv.titulo}</div>
+        {!enMarco && <>
+          {f.id !== 'plantilla' && ADORNO[f.id]}
+          <div className="iv-encabezado">{f.encabezado}</div>
+          <div className="iv-titulo">{inv.titulo}</div>
+        </>}
         {f.id === 'cordillera'
           ? <><Montanas /><div className="iv-bajo">{cuerpo}</div></>
-          : <><div className="iv-separador" />{cuerpo}</>}
+          : <>{!enMarco && <div className="iv-separador" />}{cuerpo}</>}
       </div>
     </div>
   )
@@ -218,7 +238,7 @@ export function VistaInvitacion({ inv, mio, de, otro, ahora, cerrar, responder }
   return (
     <div className="iv-velo" onClick={cerrar} role="dialog" aria-label={inv.titulo}>
       <div className="iv-marco" onClick={e => e.stopPropagation()}>
-        {personaje && <img className="iv-personaje" src={personaje} alt="" />}
+        {personaje && pid && <PersonajeAsomado id={pid} src={personaje} encabezado={f.encabezado} titulo={inv.titulo} />}
         <DisenoInvitacion inv={inv} de={de} cerrar={cerrar} />
         <div className={`iv-acciones iv-a-${f.id}${inv.plantilla ? ` tipo-${inv.plantilla.estilo.tipografia}` : ''}`} style={inv.plantilla ? varsPlantilla(inv.plantilla.estilo, null) : undefined}>
           {noPuedo ? <FormNoPuedo inv={inv} ocupado={ocupado} volver={() => setNoPuedo(false)} hacer={r => void hacer(r)} /> : acciones}
