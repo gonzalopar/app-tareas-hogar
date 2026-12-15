@@ -6,7 +6,7 @@ import { usePololeo } from './lib/pololeoDatos.ts'
 import { DEMO } from './lib/demo.ts'
 import { nuevaClave, probar, scriptConClave } from './lib/calendario.ts'
 import { ElegirFormato, ElegirPersonaje } from './Invitacion.tsx'
-import type { Formato, Invitacion } from './lib/invitacion.ts'
+import type { Invitacion } from './lib/invitacion.ts'
 import {
   CATEGORIAS, DURACION_POR_DEFECTO, EMOJI_CATEGORIA, NOMBRE_CATEGORIA, diaLocal, enlaceGoogleCalendar, instanteDe, partesDe,
   EMOJI_TIPO_GUSTO, NOMBRE_TIPO_GUSTO, TIPOS_GUSTO, proximaOcurrencia, resumen,
@@ -684,7 +684,7 @@ const correoValido = (c: string) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(c)
 
 function FormInvitar({ polo, nombre, cerrar, enviarInvitacion }: { polo: Datos; nombre: string; cerrar: () => void; enviarInvitacion: (i: Invitacion) => Promise<string | null> }) {
   const conectado = DEMO || Boolean(polo.ajustes.calendario_url)
-  const [formato, setFormato] = useState<Formato>('romantica')
+  const [formato, setFormato] = useState('romantica')
   const [personaje, setPersonaje] = useState<string | null | undefined>(undefined)
   const [titulo, setTitulo] = useState('')
   const [categoria, setCategoria] = useState<Categoria>('salida')
@@ -760,7 +760,7 @@ export function HojaInvitarEnlace({ otro, cerrar, guardarCorreo, enviarInvitacio
   otro: { nombre: string; correo?: string | null }; cerrar: () => void
   guardarCorreo: (correo: string) => Promise<string | null>; enviarInvitacion: (i: Invitacion) => Promise<string | null>
 }) {
-  const [formato, setFormato] = useState<Formato>('romantica')
+  const [formato, setFormato] = useState('romantica')
   const [personaje, setPersonaje] = useState<string | null | undefined>(undefined)
   const [titulo, setTitulo] = useState('')
   const [dia, setDia] = useState('')

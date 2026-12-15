@@ -1,13 +1,24 @@
--- Migración 018: tienda de cosméticos (skins).
--- El catálogo visual (nombre, arte) vive en el código (src/lib/tienda.ts); aquí van el precio y quién tiene qué.
--- Precio 0 = incluido gratis para ambos perfiles (no pasa por el inventario).
+-- Migración 018: tienda de skins (cosméticos).
+-- Cada skin es una fila de `articulos` más, si corresponde, una imagen en el depósito público "tienda".
+-- Se agregan desde la app (Tienda → Skins → Agregar skin), sin tocar código:
+--   luchador  → imagen PNG en pixel art, fondo transparente (~60×80 px).
+--   personaje → imagen PNG/WebP transparente (~740 px de ancho), corte inferior recto.
+--   formato   → diseño de invitación: plantilla con los parámetros de `estilo` (colores, tipografía,
+--               textos, emoji, personaje por defecto) y la imagen como fondo opcional.
+-- Los que vienen con la app (imagen null) tienen su arte en el código. Precio 0 = incluido para ambos.
 
 create table if not exists articulos (
-  id      text primary key,
-  ranura  text not null check (ranura in ('formato', 'personaje', 'luchador')),
-  precio  integer not null check (precio >= 0),
-  activo  boolean not null default true,
-  orden   integer not null default 0
+  id          text primary key,
+  ranura      text not null check (ranura in ('formato', 'personaje', 'luchador')),
+  nombre      text not null,
+  detalle     text,
+  precio      integer not null check (precio >= 0),
+  activo      boolean not null default true,
+  orden       integer not null default 100,
+  imagen      text,                -- ruta en el depósito "tienda"; null = arte incluido en la app
+  estilo      jsonb,               -- solo formatos: ver EstiloFormato en src/lib/tienda.ts
+  creado_por  smallint references perfiles(id),
+  creado_en   timestamptz not null default now()
 );
 
 -- Lo comprado: se paga una vez y queda para siempre. Guarda el precio pagado.
@@ -31,10 +42,15 @@ alter table articulos  enable row level security;
 alter table inventario enable row level security;
 alter table equipados  enable row level security;
 drop policy if exists hogar on articulos;
+drop policy if exists hogar_crea on articulos;
+drop policy if exists hogar_edita on articulos;
 drop policy if exists hogar on inventario;
 drop policy if exists hogar on equipados;
--- Precios e inventario se leen desde la app; solo cambian por migración o con comprar_articulo.
-create policy hogar on articulos  for select to authenticated using (true);
+-- Los artículos se crean y editan desde la app; no se borran (se retiran con activo = false).
+create policy hogar       on articulos  for select to authenticated using (true);
+create policy hogar_crea  on articulos  for insert to authenticated with check (true);
+create policy hogar_edita on articulos  for update to authenticated using (true) with check (true);
+-- El inventario se escribe solo con comprar_articulo.
 create policy hogar on inventario for select to authenticated using (true);
 create policy hogar on equipados  for all    to authenticated using (true) with check (true);
 
@@ -43,12 +59,27 @@ do $$ begin
 exception when duplicate_object then null;
 end $$;
 
--- Lo que ya existe queda incluido gratis.
-insert into articulos (id, ranura, precio, orden) values
-  ('romantica', 'formato', 0, 1), ('elegante', 'formato', 0, 2), ('gala', 'formato', 0, 3),
-  ('fiesta', 'formato', 0, 4), ('ruta', 'formato', 0, 5), ('cordillera', 'formato', 0, 6),
-  ('galan', 'personaje', 0, 1), ('excursionista', 'personaje', 0, 2),
-  ('guerrero', 'luchador', 0, 1), ('druida', 'luchador', 0, 2)
+-- Depósito público para el arte de la tienda (las imágenes no son privadas y así cargan sin enlace firmado).
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('tienda', 'tienda', true, 2097152, array['image/png', 'image/webp', 'image/jpeg', 'image/gif'])
+on conflict (id) do nothing;
+drop policy if exists "hogar sube arte tienda" on storage.objects;
+drop policy if exists "hogar cambia arte tienda" on storage.objects;
+create policy "hogar sube arte tienda"   on storage.objects for insert to authenticated with check (bucket_id = 'tienda');
+create policy "hogar cambia arte tienda" on storage.objects for update to authenticated using (bucket_id = 'tienda');
+
+-- Lo que ya existe queda incluido gratis, con su arte en la app.
+insert into articulos (id, ranura, nombre, detalle, precio, orden) values
+  ('romantica', 'formato', 'Romántica', 'Cita, cena, panorama de a dos', 0, 1),
+  ('elegante', 'formato', 'Elegante', 'Aniversario, ocasión especial', 0, 2),
+  ('gala', 'formato', 'Gala', 'Fiesta elegante, cumpleaños', 0, 3),
+  ('fiesta', 'formato', 'Fiesta', 'Carrete, concierto', 0, 4),
+  ('ruta', 'formato', 'Ruta', 'Trekking, cerro, bicicleta', 0, 5),
+  ('cordillera', 'formato', 'Cordillera', 'Camping, viaje, escapada', 0, 6),
+  ('galan', 'personaje', 'Galán', 'Con rosa y corbata', 0, 1),
+  ('excursionista', 'personaje', 'Excursionista', 'Mochila y bastones', 0, 2),
+  ('guerrero', 'luchador', 'Guerrero', 'Espada y escudo', 0, 1),
+  ('druida', 'luchador', 'Druida', 'Báculo y corona de hojas', 0, 2)
 on conflict (id) do nothing;
 
 -- Saldo canjeable calculado en la base: lo mismo que saldo() en src/lib/puntaje.ts.

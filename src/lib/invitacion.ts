@@ -1,11 +1,13 @@
 // Invitaciones con formato que se envían por el chat (migración 016: mensajes.invitacion).
 import { ZONA } from './semana.ts'
 import { diaLocal, diasEntre } from './pololeo.ts'
+import type { EstiloFormato } from './tienda.ts'
 
 export type Formato = 'romantica' | 'elegante' | 'gala' | 'fiesta' | 'ruta' | 'cordillera'
 
 export interface InfoFormato {
-  id: Formato; nombre: string; emoji: string
+  /** Formato incluido, o 'plantilla' para los diseños de la tienda. */
+  id: Formato | 'plantilla'; nombre: string; emoji: string
   /** Línea pequeña sobre el título; es parte del diseño, no del contenido. */
   encabezado: string
   aceptar: string
@@ -23,10 +25,22 @@ export const FORMATOS: InfoFormato[] = [
 ]
 export const formato = (id: string): InfoFormato => FORMATOS.find(f => f.id === id) ?? FORMATOS[0]
 
+/** Diseño de plantilla tal como se envió (copia del artículo de la tienda, así no cambia si después se edita). */
+export interface PlantillaInvitacion { nombre: string; estilo: EstiloFormato; /** URL pública de la imagen de fondo. */ imagen: string | null }
+
+/** Formato de una invitación: el incluido o el de su plantilla. */
+export function infoDe(inv: Pick<Invitacion, 'formato' | 'plantilla'>): InfoFormato {
+  const p = inv.plantilla
+  if (!p) return formato(inv.formato)
+  return { id: 'plantilla', nombre: p.nombre, emoji: p.estilo.emoji, encabezado: p.estilo.encabezado, aceptar: p.estilo.aceptar, para: '' }
+}
+
 export type EstadoInvitacion = 'pendiente' | 'aceptada' | 'rechazada' | 'propuesta' | 'cancelada'
 
 export interface Invitacion {
-  formato: Formato
+  /** Formato incluido o id del diseño de la tienda (con `plantilla`). */
+  formato: string
+  plantilla?: PlantillaInvitacion | null
   titulo: string
   /** Instante de inicio (ISO). */
   inicio: string

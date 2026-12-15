@@ -19,8 +19,14 @@ export interface Solicitud {
   creada_en: string; resuelta_en: string | null
 }
 
-export interface Recompensa { id: number; nombre: string; puntos: number; activa: boolean }
-export interface Canje { id: number; recompensa_id: number; perfil_id: number; puntos: number; creado_en: string }
+/** Premio canjeable. ofrece_id: quién lo entrega (null = la casa: lo entrega el otro perfil). Migración 019. */
+export interface Recompensa { id: number; nombre: string; puntos: number; activa: boolean; ofrece_id?: number | null; descripcion?: string | null; emoji?: string | null }
+export type EstadoCanje = 'pendiente' | 'entregado' | 'cancelado' | 'rechazado'
+/** Sin estado (antes de la migración 019) cuenta como entregado. */
+export interface Canje { id: number; recompensa_id: number; perfil_id: number; puntos: number; creado_en: string; estado?: EstadoCanje; motivo?: string | null; resuelto_en?: string | null }
+
+/** Un canje descuenta puntos mientras está pendiente o entregado; cancelado o rechazado los devuelve. */
+export const canjeDescuenta = (c: Canje) => c.estado === undefined || c.estado === 'pendiente' || c.estado === 'entregado'
 
 /** Ajuste manual: "resta" se aplica al instante; "suma" requiere aprobación del otro perfil. */
 export interface Ajuste {
@@ -123,7 +129,7 @@ export function completadaEnPeriodoActual(t: Tarea, completadas: Completada[], a
  */
 export function saldo(movs: Movimiento[], canjes: Canje[], perfilId: number, compras: { perfil_id: number; puntos: number }[] = []): number {
   const ganado = movs.filter(m => m.perfil_id === perfilId).reduce((s, m) => s + m.puntos, 0)
-  const gastado = [...canjes, ...compras].filter(c => c.perfil_id === perfilId).reduce((s, c) => s + c.puntos, 0)
+  const gastado = [...canjes.filter(canjeDescuenta), ...compras].filter(c => c.perfil_id === perfilId).reduce((s, c) => s + c.puntos, 0)
   return ganado - gastado
 }
 

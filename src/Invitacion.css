@@ -149,3 +149,30 @@ html[data-tema] .burbuja.con-invitacion.suya { align-items: flex-start; }
 /* Personaje asomado sobre la invitación (galán en Romántica y Elegante, excursionista en Ruta y Cordillera): su corte inferior calza con el borde. */
 .iv-personaje { display: block; width: 104%; height: auto; margin: 0 -2% -14px; position: relative; z-index: 1; pointer-events: none; }
 .iv.con-personaje { border-top-left-radius: 6px; border-top-right-radius: 6px; }
+
+/* Plantilla: diseños creados desde la Tienda. Colores y fondo vienen en variables (varsPlantilla). */
+.iv-plantilla { background: var(--p-capa); color: var(--p-texto); border: 1px solid var(--p-acento); box-shadow: inset 0 0 0 6px color-mix(in srgb, var(--p-fondo) 70%, transparent), inset 0 0 0 7px color-mix(in srgb, var(--p-acento) 55%, transparent); }
+.iv-plantilla .iv-encabezado, .iv-plantilla .iv-hora, .iv-plantilla .iv-firma { color: var(--p-acento); }
+.iv-plantilla .iv-separador { background: linear-gradient(90deg, transparent, var(--p-acento), transparent); }
+.iv-plantilla .iv-titulo { font-size: 44px; }
+.iv-mini.iv-plantilla { background: var(--p-capa); color: var(--p-texto); box-shadow: inset 0 0 0 1px var(--p-acento); }
+.iv-a-plantilla .iv-boton.si { background: var(--p-acento); color: var(--p-fondo); } .iv-a-plantilla .iv-boton.no { color: var(--p-acento); }
+.iv-tarjeta.iv-t-plantilla { background: var(--t-fondo); }
+
+/* Tipografías de la plantilla */
+.tipo-manuscrita .iv-titulo, .tipo-manuscrita .iv-firma, .iv-mini.tipo-manuscrita .iv-mini-nombre { font-family: 'Great Vibes', cursive; font-weight: 400; }
+.tipo-manuscrita .iv-titulo { font-size: 48px; } .tipo-manuscrita .iv-firma { font-size: 28px; } .iv-mini.tipo-manuscrita .iv-mini-nombre { font-size: 21px; }
+.tipo-manuscrita .iv-dia, .tipo-manuscrita .iv-hora, .tipo-manuscrita .iv-mensaje, .tipo-manuscrita .iv-t-titulo { font-family: 'Cormorant Garamond', serif; font-weight: 600; }
+.tipo-clasica .iv-titulo, .tipo-clasica .iv-dia, .tipo-clasica .iv-hora, .tipo-clasica .iv-firma, .tipo-clasica .iv-t-titulo, .iv-mini.tipo-clasica .iv-mini-nombre { font-family: 'Cormorant Garamond', serif; font-weight: 600; }
+.tipo-clasica .iv-titulo { font-size: 40px; } .tipo-clasica .iv-mensaje { font-family: 'Cormorant Garamond', serif; font-style: italic; font-size: 18px; }
+.tipo-deco .iv-titulo, .tipo-deco .iv-t-titulo, .iv-mini.tipo-deco .iv-mini-nombre { font-family: 'Bebas Neue', sans-serif; font-weight: 400; letter-spacing: .03em; }
+.tipo-deco .iv-titulo { font-size: 54px; line-height: 1; } .tipo-deco .iv-t-titulo { font-size: 24px; } .iv-mini.tipo-deco .iv-mini-nombre { font-size: 20px; }
+.tipo-deco .iv-encabezado, .tipo-deco .iv-dia, .tipo-deco .iv-hora, .tipo-deco .iv-firma { font-family: 'Oswald', sans-serif; letter-spacing: .12em; text-transform: uppercase; }
+.tipo-neon .iv-titulo, .tipo-neon .iv-t-titulo, .iv-mini.tipo-neon .iv-mini-nombre { font-family: 'Bebas Neue', sans-serif; font-weight: 400; text-shadow: 0 0 6px var(--p-acento), 0 0 18px var(--p-acento); }
+.tipo-neon .iv-titulo { font-size: 58px; line-height: .95; } .tipo-neon .iv-t-titulo { font-size: 24px; } .iv-mini.tipo-neon .iv-mini-nombre { font-size: 20px; }
+.tipo-neon .iv-encabezado, .tipo-neon .iv-dia, .tipo-neon .iv-hora, .tipo-neon .iv-firma { font-family: 'Space Mono', monospace; font-weight: 700; }
+.tipo-aventura .iv-titulo, .tipo-aventura .iv-t-titulo, .iv-mini.tipo-aventura .iv-mini-nombre { font-family: 'Oswald', sans-serif; font-weight: 700; text-transform: uppercase; }
+.tipo-aventura .iv-titulo { font-size: 38px; line-height: 1.05; }
+.tipo-aventura .iv-encabezado, .tipo-aventura .iv-lugar, .tipo-aventura .iv-mensaje, .tipo-aventura .iv-firma { font-family: 'Space Mono', monospace; font-size: 13px; }
+.tipo-moderna .iv-titulo, .tipo-moderna .iv-encabezado, .tipo-moderna .iv-dia, .tipo-moderna .iv-hora, .tipo-moderna .iv-firma, .tipo-moderna .iv-t-titulo, .iv-mini.tipo-moderna .iv-mini-nombre { font-family: 'Josefin Sans', sans-serif; }
+.tipo-moderna .iv-titulo { font-size: 40px; font-weight: 700; letter-spacing: -.01em; }

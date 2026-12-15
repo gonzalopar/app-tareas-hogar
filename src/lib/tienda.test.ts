@@ -49,3 +49,23 @@ test('las compras de la tienda descuentan del saldo canjeable', () => {
   assert.equal(saldo(movs, [], 2, compras), 30)
   assert.equal(saldo(movs, [], 2), 80)
 })
+
+test('canjes: entrega quien ofrece; si es de la casa, el otro perfil. Cancelado o rechazado no descuenta', async () => {
+  const { canjesPendientes, entregaDe } = await import('./tienda.ts')
+  const rec = [
+    { id: 1, nombre: 'Masaje', puntos: 40, activa: true, ofrece_id: 1 },
+    { id: 2, nombre: 'Día libre', puntos: 100, activa: true, ofrece_id: null },
+  ]
+  const c = (id: number, recompensa_id: number, perfil_id: number, estado: 'pendiente' | 'entregado' | 'cancelado' | 'rechazado') =>
+    ({ id, recompensa_id, perfil_id, puntos: 40, creado_en: '2026-12-01T00:00:00Z', estado })
+  assert.equal(entregaDe(c(1, 1, 2, 'pendiente'), rec, [1, 2]), 1)
+  assert.equal(entregaDe(c(2, 2, 1, 'pendiente'), rec, [1, 2]), 2)
+  assert.equal(entregaDe(c(3, 2, 2, 'pendiente'), rec, [1, 2]), 1)
+  const canjes = [c(1, 1, 2, 'pendiente'), c(2, 2, 1, 'pendiente'), c(3, 2, 2, 'entregado')]
+  const p1 = canjesPendientes(canjes, rec, [1, 2], 1)
+  assert.deepEqual(p1.porEntregar.map(x => x.id), [1])
+  assert.deepEqual(p1.porRecibir.map(x => x.id), [2])
+  const movs = [{ perfil_id: 2, tarea_id: 1, puntos: 100, instante: new Date('2026-12-01T00:00:00Z'), tipo: 'completada' as const, periodo: 'x' }]
+  assert.equal(saldo(movs, [c(1, 1, 2, 'pendiente'), c(4, 1, 2, 'cancelado'), c(5, 1, 2, 'rechazado')], 2), 60)
+  assert.equal(saldo(movs, [{ id: 9, recompensa_id: 1, perfil_id: 2, puntos: 10, creado_en: '2026-01-01T00:00:00Z' }], 2), 90) // sin estado = entregado
+})

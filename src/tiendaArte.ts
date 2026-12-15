@@ -1,43 +1,71 @@
 // Arte de la tienda y lo que el perfil activo tiene (contexto para los selectores de invitar).
-import { createContext, useContext } from 'react'
+// Los artículos incluidos con la app tienen su arte aquí; los agregados desde la app, en el depósito "tienda".
+import { createContext, useContext, type CSSProperties } from 'react'
 import galan from './assets/galan.webp'
 import excursionista from './assets/excursionista.webp'
-import { tiene, vitrina, type Articulo, type Compra, type InfoArticulo, type Ranura } from './lib/tienda.ts'
+import { supabase } from './lib/supabase.ts'
+import { normalizarEstilo, tiene, vitrina, type Articulo, type Compra, type EstiloFormato, type Ranura } from './lib/tienda.ts'
+import type { PlantillaInvitacion } from './lib/invitacion.ts'
 
-/** Arte de los personajes que se asoman sobre la invitación. */
-export const ARTE_PERSONAJE: Record<string, { src: string; ancho: number; alto: number }> = {
-  galan: { src: galan, ancho: 740, alto: 535 },
-  excursionista: { src: excursionista, ancho: 740, alto: 562 },
+const INCLUIDO: Record<string, string> = {
+  galan, excursionista,
+  guerrero: 'avatares/guerrero.png', druida: 'avatares/druida.png',
 }
 
-/** Sprite en pixel art de cada luchador del duelo (en public/). */
-export const ARTE_LUCHADOR: Record<string, string> = { guerrero: 'avatares/guerrero.png', druida: 'avatares/druida.png' }
-export const spriteLuchador = (id: string) => ARTE_LUCHADOR[id] ?? ARTE_LUCHADOR.guerrero
+/** URL pública de una ruta del depósito "tienda". */
+export const urlTienda = (ruta: string) => supabase.storage.from('tienda').getPublicUrl(ruta).data.publicUrl
 
-/** Lo que el perfil activo tiene, para los selectores de las hojas de invitar. */
+/** Imagen del artículo: la subida a la tienda o la incluida con la app. */
+export function imagenDe(id: string, articulos: Articulo[]): string | undefined {
+  const a = articulos.find(x => x.id === id)
+  if (a?.imagen) return urlTienda(a.imagen)
+  return INCLUIDO[id]
+}
+
+/** Sprite del luchador (vuelve al guerrero si el artículo no tiene imagen). */
+export const spriteLuchador = (id: string, articulos: Articulo[]) => imagenDe(id, articulos) ?? INCLUIDO.guerrero
+
+/** Lo que el perfil activo tiene, para los selectores de las hojas de invitar y para dibujar invitaciones. */
 interface ContextoTienda { perfilId: number; articulos: Articulo[]; compras: Compra[]; disponible: boolean }
 const Contexto = createContext<ContextoTienda>({ perfilId: 0, articulos: [], compras: [], disponible: false })
 export const ProveedorTienda = Contexto.Provider
+export const useTienda = () => useContext(Contexto)
 
-/**
- * true si el perfil activo puede usar el artículo. Sin la migración 018 todo lo que ya existía sigue disponible.
- */
+/** Sin la migración 018 todo lo que ya existía sigue disponible. */
+const SIN_TIENDA: Articulo[] = [
+  { id: 'galan', ranura: 'personaje', nombre: 'Galán', precio: 0, activo: true, orden: 1 },
+  { id: 'excursionista', ranura: 'personaje', nombre: 'Excursionista', precio: 0, activo: true, orden: 2 },
+]
+
+/** true si el perfil activo puede usar el artículo. */
 export function usePosee() {
-  const t = useContext(Contexto)
+  const t = useTienda()
   return (id: string) => !t.disponible || tiene(t.perfilId, id, t.articulos, t.compras)
 }
 
-/** Lista de artículos de una ranura que el perfil activo tiene (para elegir al invitar). */
-export function usePoseidos(ranura: Ranura): InfoArticulo[] {
-  const t = useContext(Contexto)
-  const posee = usePosee()
-  if (!t.disponible) return RANURA_SIN_TIENDA[ranura]
-  return vitrina(ranura, t.articulos, t.perfilId, t.compras).filter(a => posee(a.id))
+/** Artículos de una ranura a la venta o que el perfil activo tiene (para elegir al invitar). */
+export function useVitrina(ranura: Ranura): Articulo[] {
+  const t = useTienda()
+  if (!t.disponible) return SIN_TIENDA.filter(a => a.ranura === ranura)
+  return vitrina(ranura, t.articulos, t.perfilId, t.compras)
 }
-const RANURA_SIN_TIENDA: Record<Ranura, InfoArticulo[]> = {
-  formato: [], luchador: [],
-  personaje: [
-    { id: 'galan', ranura: 'personaje', nombre: 'Galán', detalle: '' },
-    { id: 'excursionista', ranura: 'personaje', nombre: 'Excursionista', detalle: '' },
-  ],
+
+/**
+ * Variables CSS de un diseño de plantilla (src/Invitacion.css, .iv-plantilla): fondo, colores y la imagen de fondo.
+ * Las mismas variables sirven para la invitación abierta, la tarjeta del chat, los botones y las miniaturas.
+ */
+export function varsPlantilla(estilo: EstiloFormato, imagen: string | null): CSSProperties {
+  const e = normalizarEstilo(estilo) // solo colores #rrggbb llegan al CSS
+  const fondo = e.fondo2 ? `linear-gradient(180deg, ${e.fondo}, ${e.fondo2})` : e.fondo
+  const conImagen = e.imagenFondo && imagen
+  const velo = `rgba(0, 0, 0, ${e.velo ?? 0})`
+  return {
+    '--p-fondo': e.fondo, '--p-texto': e.texto, '--p-acento': e.acento,
+    '--p-capa': conImagen ? `linear-gradient(${velo}, ${velo}), url("${imagen}") center / cover no-repeat, ${fondo}` : fondo,
+    '--t-fondo': e.fondo2 ?? e.fondo, '--t-sobre': e.fondo, '--t-acento': e.acento, '--t-texto': e.texto,
+  } as CSSProperties
 }
+
+/** Copia del diseño de plantilla que viaja dentro de la invitación. */
+export const plantillaDe = (a: Articulo): PlantillaInvitacion | null =>
+  a.estilo ? { nombre: a.nombre, estilo: a.estilo, imagen: a.imagen ? urlTienda(a.imagen) : null } : null
