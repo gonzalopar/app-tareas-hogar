@@ -9,7 +9,7 @@ import {
 } from './lib/tienda.ts'
 import type { Invitacion } from './lib/invitacion.ts'
 import { imagenDe, spriteLuchador, urlTienda, varsPlantilla } from './tiendaArte.ts'
-import { DisenoInvitacion } from './Invitacion.tsx'
+import { DisenoInvitacion, PersonajeAsomado } from './Invitacion.tsx'
 import { Campo, HojaInferior } from './Hoja.tsx'
 import { Icono } from './Icono.tsx'
 import '@fontsource/press-start-2p/latin-400.css'
@@ -283,8 +283,8 @@ function EditorSkin({ a, datos, perfil, cerrar }: { a: Articulo | null; datos: D
             <div className="campo">
               <span>Vista previa</span>
               <div className="vista-previa-iv">
-                {personajePrevia && <img className="iv-personaje" src={personajePrevia} alt="" />}
-                <DisenoInvitacion inv={{ ...EJEMPLO, personaje: null, plantilla: { nombre: nombre || 'Diseño', estilo: estiloFinal, imagen } }} de={perfil.nombre} />
+                {personajePrevia && estiloFinal.personaje && <PersonajeAsomado id={estiloFinal.personaje} src={personajePrevia} encabezado={estiloFinal.encabezado} titulo={EJEMPLO.titulo} />}
+                <DisenoInvitacion inv={{ ...EJEMPLO, personaje: estiloFinal.personaje ?? null, plantilla: { nombre: nombre || 'Diseño', estilo: estiloFinal, imagen } }} de={perfil.nombre} />
               </div>
             </div>
           </>

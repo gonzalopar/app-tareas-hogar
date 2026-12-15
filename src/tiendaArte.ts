@@ -3,12 +3,13 @@
 import { createContext, useContext, type CSSProperties } from 'react'
 import galan from './assets/galan.webp'
 import excursionista from './assets/excursionista.webp'
+import disco from './assets/disco.webp'
 import { supabase } from './lib/supabase.ts'
 import { normalizarEstilo, tiene, vitrina, type Articulo, type Compra, type EstiloFormato, type Ranura } from './lib/tienda.ts'
 import type { PlantillaInvitacion } from './lib/invitacion.ts'
 
 const INCLUIDO: Record<string, string> = {
-  galan, excursionista,
+  galan, excursionista, disco,
   guerrero: 'avatares/guerrero.png', druida: 'avatares/druida.png',
 }
 
@@ -35,7 +36,16 @@ export const useTienda = () => useContext(Contexto)
 const SIN_TIENDA: Articulo[] = [
   { id: 'galan', ranura: 'personaje', nombre: 'Galán', precio: 0, activo: true, orden: 1 },
   { id: 'excursionista', ranura: 'personaje', nombre: 'Excursionista', precio: 0, activo: true, orden: 2 },
+  { id: 'disco', ranura: 'personaje', nombre: 'Disco', precio: 0, activo: true, orden: 3 },
 ]
+
+/**
+ * Personajes que traen un marco vacío abajo: el encabezado y el título de la invitación se escriben dentro.
+ * Bordes del interior del marco en % de la imagen.
+ */
+export const MARCO: Record<string, { arriba: number; abajo: number; lados: number }> = {
+  disco: { arriba: 80.5, abajo: 5.6, lados: 13 },
+}
 
 /** true si el perfil activo puede usar el artículo. */
 export function usePosee() {
