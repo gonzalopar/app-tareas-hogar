@@ -11,7 +11,7 @@ import { createClient } from '@supabase/supabase-js'
 import LGTV from 'lgtv2'
 import { APPS_CONOCIDAS, argumentosClaude, buscarApp, comandoPc, ipDeMac, leerSalidaClaude, motivoRechazo } from './acciones.mjs'
 
-const VERSION = '1.1.0'
+const VERSION = '1.1.1'
 const AQUI = path.dirname(fileURLToPath(import.meta.url))
 const env = (k, obligatorio = true) => {
   const v = process.env[k]?.trim()
@@ -208,18 +208,31 @@ function correrClaude(texto) {
 const NOMBRE = { tv: 'TV', tv2: 'TV 2', pc: 'PC' }
 const describir = o => o.accion === 'youtube' ? `${NOMBRE[o.dispositivo]} · YouTube: ${o.params.titulo}` : null
 
+/** La función `control` responde { error } con un texto legible. */
+async function motivoFuncion(error) {
+  try { const j = await error.context?.json(); if (j?.error) return String(j.error) } catch { /* sin cuerpo */ }
+  return error.message
+}
+
 /** Texto → órdenes con Claude Code; envía las normales y devuelve las que piden confirmación. */
 async function interpretar(c) {
   const r = leerSalidaClaude(await correrClaude(c.params.texto))
-  const listas = []
+  const listas = [], fallas = []
   for (const o of r.ordenes) {
     if (o.accion !== 'youtube') { listas.push(o); continue }
     // La búsqueda la hace la función `control` de Supabase (tiene la clave de YouTube).
     const { data, error } = await sb.functions.invoke('control', { body: { youtube: o.params.consulta } })
     const v = data?.videos?.[0]
-    if (error || !v) { r.respuesta += ` (No pude buscar "${o.params.consulta}" en YouTube.)`; continue }
+    if (error || !v) {
+      const motivo = error ? await motivoFuncion(error) : 'sin resultados'
+      fallas.push(`No pude buscar "${o.params.consulta}" en YouTube: ${motivo}`)
+      continue
+    }
     listas.push({ dispositivo: o.dispositivo, accion: 'youtube', params: { video_id: v.video_id, titulo: v.titulo } })
   }
+  // Si nada se pudo enviar por una falla (p. ej. falta la clave de YouTube), la orden queda en error con el motivo.
+  if (fallas.length && !listas.length && !r.por_confirmar.length) throw new Error(fallas.join(' '))
+  if (fallas.length) r.respuesta += ` (${fallas.join(' ')})`
   if (listas.length) {
     const filas = listas.map(o => ({ ...o, descripcion: describir(o), perfil_id: c.perfil_id }))
     const { error } = await sb.from('comandos').insert(filas)
