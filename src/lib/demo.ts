@@ -73,6 +73,8 @@ export function demoDatos(): Datos {
       { id: 'disco', nombre: 'Disco', detalle: 'Cóctel y bola disco', ranura: 'personaje' as const, precio: 0, activo: true, orden: 3 },
       { id: 'gloton', nombre: 'Glotón', detalle: 'Hamburguesa y bebida', ranura: 'personaje' as const, precio: 0, activo: true, orden: 4, rareza: 'infrecuente' as const },
       { id: 'aventurero', nombre: 'Aventurero', detalle: 'Anillo dorado y bastón', ranura: 'personaje' as const, precio: 0, activo: true, orden: 5, rareza: 'legendario' as const },
+      { id: 'harley', nombre: 'Harley Quinn', detalle: 'Bate y confeti', ranura: 'personaje' as const, precio: 0, activo: true, orden: 6, rareza: 'raro' as const },
+      { id: 'lara', nombre: 'Lara Croft', detalle: 'Brújula y ruinas en la selva', ranura: 'personaje' as const, precio: 0, activo: true, orden: 7, rareza: 'legendario' as const },
       { id: 'guerrero', nombre: 'Guerrero', detalle: 'Espada y escudo', ranura: 'luchador' as const, precio: 0, activo: true, orden: 1 },
       { id: 'druida', nombre: 'Druida', detalle: 'Báculo y corona de hojas', ranura: 'luchador' as const, precio: 0, activo: true, orden: 2 },
       {
