@@ -78,6 +78,9 @@ ul.error { margin: 0; padding-left: 18px; }
 .hero-fila { display: flex; justify-content: space-between; align-items: flex-end; }
 .hero-etiqueta { font-size: 13px; opacity: .85; }
 .hero-numero { font-size: 56px; font-weight: 400; line-height: 1; margin-top: 4px; }
+.hero-total { font-size: 15px; margin-top: 4px; opacity: .9; }
+.hero-total strong { font-weight: 600; }
+.arena-total { font-size: 14px; font-weight: 500; }
 .hero-rival { display: flex; align-items: center; gap: 10px; background: #ffffff26; border-radius: 20px; padding: 8px 14px 8px 8px; }
 .hero-rival strong { font-size: 20px; font-weight: 500; }
 .hero-pie { display: flex; align-items: center; gap: 6px; font-size: 13px; opacity: .9; }

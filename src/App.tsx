@@ -5,7 +5,7 @@ import { avisarCambio, useDatos, type Datos, type Perfil } from './lib/datos.ts'
 import { DEMO } from './lib/demo.ts'
 import { leerExcel, type ResultadoExcel } from './lib/excel.ts'
 import { PERIODICIDADES, claveAPedido, mesDe, periodoDe, type Periodicidad, type Periodo } from './lib/periodos.ts'
-import { completadaEnPeriodoActual, movimientos, porVez, saldo, semanasCerradas, totalesEntre, totalesSemana, type Completada, type Ajuste, type Movimiento, type Recompensa, type Tarea, type Canje, type EstadoCanje } from './lib/puntaje.ts'
+import { completadaEnPeriodoActual, ganadoTotal, movimientos, porVez, saldo, semanasCerradas, totalesEntre, totalesSemana, type Completada, type Ajuste, type Movimiento, type Recompensa, type Tarea, type Canje, type EstadoCanje } from './lib/puntaje.ts'
 import { ZONA, semanaAnterior, semanaDe, type Semana } from './lib/semana.ts'
 import { activarAvisos, desactivarAvisos, pushDisponible, reasignarAvisos, suscripcionActual } from './lib/push.ts'
 import { comprimirFoto, fotoVencida, resumenMensaje, useEnlacesFotos, useMensajes, type Mensaje } from './lib/mensajes.ts'
@@ -732,8 +732,10 @@ function Redactar({ enviar, enfocado, invitar, cita, quitarCita }: {
 function MisTareas({ datos, perfil, ahora, irALista }: { datos: Datos; perfil: Perfil; ahora: Date; irALista: () => void }) {
   const [error, setError] = useState<string | null>(null)
   const semana = semanaDe(ahora)
-  const tot = totalesSemana(movsDe(datos, ahora), semana)
+  const movsMios = movsDe(datos, ahora)
+  const tot = totalesSemana(movsMios, semana)
   const otro = datos.perfiles.find(p => p.id !== perfil.id)!
+  const disponibles = (pid: number) => saldo(movsMios, datos.canjes, pid, datos.compras)
   const tareasDe = (pid: number) => datos.selecciones
     .filter(s => s.perfil_id === pid && s.hasta === null)
     .map(s => datos.tareas.find(t => t.id === s.tarea_id))
@@ -782,12 +784,14 @@ function MisTareas({ datos, perfil, ahora, irALista }: { datos: Datos; perfil: P
       <section className="hero">
         <div className="hero-fila">
           <div>
-            <div className="hero-etiqueta">Tus puntos esta semana</div>
+            <div className="hero-etiqueta">Puntos semanales</div>
             <div className="hero-numero">{tot.get(perfil.id) ?? 0}</div>
+            <div className="hero-total">Disponibles: <strong>{disponibles(perfil.id)}</strong></div>
+            <div className="hero-total">Históricos: <strong>{ganadoTotal(movsMios, perfil.id)}</strong></div>
           </div>
           <div className="hero-rival">
             <Avatar perfil={otro} />
-            <div><div className="hero-etiqueta">{otro.nombre}</div><strong>{tot.get(otro.id) ?? 0}</strong></div>
+            <div><div className="hero-etiqueta">{otro.nombre}</div><strong>{tot.get(otro.id) ?? 0}</strong><div className="hero-etiqueta">Disp. {disponibles(otro.id)}</div><div className="hero-etiqueta">Hist. {ganadoTotal(movsMios, otro.id)}</div></div>
           </div>
         </div>
         <div className="hero-pie"><Icono n="reloj" /> Cierre en {restante(semana.fin.getTime() - ahora.getTime())} · {fmtDiaHora.format(semana.fin)}</div>
@@ -873,7 +877,8 @@ function MisTareas({ datos, perfil, ahora, irALista }: { datos: Datos; perfil: P
         <>
           <p className="resumen-pend">{pendientes === 0 ? '¡Todo al día!' : `${pendientes} pendiente${pendientes === 1 ? '' : 's'}`}</p>
           {PERIODICIDADES.map(per => {
-            const ts = mias.filter(t => t.periodicidad === per).sort((a, b) => a.nombre.localeCompare(b.nombre))
+            const hecha = (t: Tarea) => Boolean(completadaEnPeriodoActual(t, datos.completadas, ahora))
+            const ts = mias.filter(t => t.periodicidad === per).sort((a, b) => Number(hecha(a)) - Number(hecha(b)) || a.nombre.localeCompare(b.nombre))
             if (ts.length === 0) return null
             const p = periodoDe(per, ahora)
             return (
@@ -1163,8 +1168,8 @@ function Puntajes({ datos, perfil, ahora, ajustar }: { datos: Datos; perfil: Per
   return (
     <>
       <section className="marcador-grande">
-        <div className="hero-etiqueta">Semana en curso · cierre en {restante(actual.fin.getTime() - ahora.getTime())}</div>
-        <Arena perfiles={datos.perfiles} tot={tot} victorias={victorias} sprite={p => spriteLuchador(luchadorDe(p.id, datos.equipados, datos.articulos, datos.compras), datos.articulos)} />
+        <div className="hero-etiqueta">Puntos semanales · cierre en {restante(actual.fin.getTime() - ahora.getTime())}</div>
+        <Arena perfiles={datos.perfiles} tot={tot} totales={new Map(datos.perfiles.map(p => [p.id, { disponibles: saldo(movs, datos.canjes, p.id, datos.compras), historicos: ganadoTotal(movs, p.id) }]))} victorias={victorias} sprite={p => spriteLuchador(luchadorDe(p.id, datos.equipados, datos.articulos, datos.compras), datos.articulos)} />
         <Barra perfiles={datos.perfiles} tot={tot} />
       </section>
 
@@ -1188,7 +1193,7 @@ function Puntajes({ datos, perfil, ahora, ajustar }: { datos: Datos; perfil: Per
 }
 
 /** Duelo en pixel art: perfil 1 a la izquierda, perfil 2 a la derecha, cada uno con su luchador equipado en la Tienda. */
-function Arena({ perfiles, tot, victorias, sprite }: { perfiles: Perfil[]; tot: Map<number, number>; victorias: Map<number, number>; sprite: (p: Perfil) => string }) {
+function Arena({ perfiles, tot, totales, victorias, sprite }: { perfiles: Perfil[]; tot: Map<number, number>; totales: Map<number, { disponibles: number; historicos: number }>; victorias: Map<number, number>; sprite: (p: Perfil) => string }) {
   const [a, b] = perfiles
   const va = tot.get(a.id) ?? 0, vb = tot.get(b.id) ?? 0
   const estado = (p: Perfil) => va === vb ? 'empate' : (p.id === a.id) === (va > vb) ? 'gana' : 'pierde'
@@ -1209,6 +1214,8 @@ function Arena({ perfiles, tot, victorias, sprite }: { perfiles: Perfil[]; tot: 
           <div key={p.id} className={`arena-lado ${estado(p)}`}>
             <div className="versus-nombre">{p.nombre}</div>
             <div className="versus-puntos">{tot.get(p.id) ?? 0}</div>
+            <div className="arena-total">Disponibles {totales.get(p.id)?.disponibles ?? 0}</div>
+            <div className="arena-total">Históricos {totales.get(p.id)?.historicos ?? 0}</div>
             <div className="tarea-meta">{victorias.get(p.id) ?? 0} semanas ganadas</div>
           </div>
         ))}
@@ -1392,7 +1399,7 @@ function Premios({ datos, perfil, ahora, vista, setVista, editar }: { datos: Dat
       <div className="tienda-pixel">
         <div className="tp-toldo" />
         <div className="tp-letrero"><h2>TIENDA</h2><p>Premios y skins del hogar</p></div>
-        <div className="tp-monedero"><span>Tus puntos</span><b><Moneda />{mio}</b></div>
+        <div className="tp-monedero"><span>Disponibles</span><b><Moneda />{mio}</b></div>
         <div className="tp-vendedor">
           <img src={vendedor} alt={otro.nombre} />
           <div className="tp-globo">{globo}</div>
