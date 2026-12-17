@@ -190,3 +190,7 @@ html[data-tema] .burbuja.con-invitacion.suya { align-items: flex-start; }
 .iv-marco-gloton .iv-titulo { color: #5a2d0c; text-shadow: 0 2px 0 #f5b94266; }
 .iv-marco-aventurero .iv-encabezado { color: #8a5a1c; }
 .iv-marco-aventurero .iv-titulo { color: #2f4f1e; text-shadow: 0 2px 0 #9cc76a55; }
+.iv-marco-harley .iv-encabezado { color: #1f4fb8; }
+.iv-marco-harley .iv-titulo { color: #b3122e; text-shadow: 0 2px 0 #4f8bff44; }
+.iv-marco-lara .iv-encabezado { color: #8a5a1c; }
+.iv-marco-lara .iv-titulo { color: #3b2a14; text-shadow: 0 2px 0 #7fb35a55; }

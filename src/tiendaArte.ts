@@ -6,12 +6,14 @@ import excursionista from './assets/excursionista.webp'
 import disco from './assets/disco.webp'
 import gloton from './assets/gloton.webp'
 import aventurero from './assets/aventurero.webp'
+import harley from './assets/harley.webp'
+import lara from './assets/lara.webp'
 import { supabase } from './lib/supabase.ts'
 import { normalizarEstilo, tiene, vitrina, type Articulo, type Compra, type EstiloFormato, type Ranura } from './lib/tienda.ts'
 import type { PlantillaInvitacion } from './lib/invitacion.ts'
 
 const INCLUIDO: Record<string, string> = {
-  galan, excursionista, disco, gloton, aventurero,
+  galan, excursionista, disco, gloton, aventurero, harley, lara,
   guerrero: 'avatares/guerrero.png', druida: 'avatares/druida.png',
 }
 
@@ -41,6 +43,8 @@ const SIN_TIENDA: Articulo[] = [
   { id: 'disco', ranura: 'personaje', nombre: 'Disco', precio: 0, activo: true, orden: 3 },
   { id: 'gloton', ranura: 'personaje', nombre: 'Glotón', precio: 0, activo: true, orden: 4 },
   { id: 'aventurero', ranura: 'personaje', nombre: 'Aventurero', precio: 0, activo: true, orden: 5 },
+  { id: 'harley', ranura: 'personaje', nombre: 'Harley Quinn', precio: 0, activo: true, orden: 6 },
+  { id: 'lara', ranura: 'personaje', nombre: 'Lara Croft', precio: 0, activo: true, orden: 7 },
 ]
 
 /**
@@ -51,6 +55,8 @@ export const MARCO: Record<string, { arriba: number; abajo: number; lados: numbe
   disco: { arriba: 80.5, abajo: 5.6, lados: 13 },
   gloton: { arriba: 80.5, abajo: 6.2, lados: 9 },
   aventurero: { arriba: 80.5, abajo: 5, lados: 11 },
+  harley: { arriba: 79, abajo: 6.5, lados: 11 },
+  lara: { arriba: 79.5, abajo: 6.5, lados: 9 },
 }
 
 /** true si el perfil activo puede usar el artículo. */
