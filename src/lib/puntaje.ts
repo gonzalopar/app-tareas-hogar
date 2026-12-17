@@ -123,12 +123,17 @@ export function completadaEnPeriodoActual(t: Tarea, completadas: Completada[], a
   return completadas.find(c => c.tarea_id === t.id && c.periodo === clave)
 }
 
+/** Puntos totales históricos: todo lo ganado (menos las restas manuales) hasta ahora, aunque ya se haya gastado. */
+export function ganadoTotal(movs: Movimiento[], perfilId: number): number {
+  return movs.filter(m => m.perfil_id === perfilId).reduce((s, m) => s + m.puntos, 0)
+}
+
 /**
  * Saldo canjeable: todos los puntos ganados (menos las restas manuales) hasta ahora, menos lo ya canjeado
  * y lo comprado en la tienda. Es lo mismo que calcula saldo_canjeable() en la base (migración 018).
  */
 export function saldo(movs: Movimiento[], canjes: Canje[], perfilId: number, compras: { perfil_id: number; puntos: number }[] = []): number {
-  const ganado = movs.filter(m => m.perfil_id === perfilId).reduce((s, m) => s + m.puntos, 0)
+  const ganado = ganadoTotal(movs, perfilId)
   const gastado = [...canjes.filter(canjeDescuenta), ...compras].filter(c => c.perfil_id === perfilId).reduce((s, c) => s + c.puntos, 0)
   return ganado - gastado
 }

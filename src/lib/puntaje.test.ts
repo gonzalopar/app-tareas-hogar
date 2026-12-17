@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { movimientos, saldo, totalesSemana, semanasCerradas, porVez, completadaEnPeriodoActual, type Tarea, type Seleccion, type Completada, type Ajuste } from './puntaje.ts'
+import { ganadoTotal, movimientos, saldo, totalesSemana, semanasCerradas, porVez, completadaEnPeriodoActual, type Tarea, type Seleccion, type Completada, type Ajuste } from './puntaje.ts'
 import { mesDe, periodoDe, periodosQueVencen, normalizarPeriodicidad } from './periodos.ts'
 import { semanaDe } from './semana.ts'
 
@@ -72,6 +72,9 @@ test('saldo descuenta canjes', () => {
   const comp: Completada[] = [{ id: 1, perfil_id: 1, tarea_id: 2, puntos: 5, periodo: periodoDe('semanal', new Date('2026-12-02T12:00:00Z')).clave, completada_en: '2026-12-02T12:00:00Z' }]
   const movs = movimientos(tareas, sel, comp, new Date('2026-12-03T12:00:00Z'))
   assert.equal(saldo(movs, [{ id: 1, recompensa_id: 1, perfil_id: 1, puntos: 3, creado_en: '2026-12-03T00:00:00Z' }], 1), 2)
+  // El total histórico no baja al gastar.
+  assert.equal(ganadoTotal(movs, 1), 5)
+  assert.equal(ganadoTotal(movs, 2), 0)
 })
 
 test('mesDe con desplazamiento cruza el año', () => {
